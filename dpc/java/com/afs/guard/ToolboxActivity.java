@@ -10,6 +10,7 @@ import android.graphics.Canvas;
 import android.graphics.Paint;
 import android.graphics.RectF;
 import android.graphics.Typeface;
+import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
@@ -18,6 +19,8 @@ import android.view.Gravity;
 import android.view.View;
 import android.widget.DatePicker;
 import android.widget.EditText;
+import android.widget.HorizontalScrollView;
+import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
@@ -26,7 +29,9 @@ import android.widget.Toast;
 import org.json.JSONArray;
 import org.json.JSONObject;
 
+import java.util.ArrayList;
 import java.util.Calendar;
+import java.util.List;
 import java.util.Locale;
 
 /**
@@ -44,6 +49,10 @@ public final class ToolboxActivity extends ThemedActivity {
     private static final String SP_FOCUS = "afs_focus";
     private static final String SP_FUTURE = "afs_future";
     private static final String K_EVENTS = "events";
+    private static final int REQ_FOCUS_ALLOW = 41;
+    /** 番茄钟选中态：黑底黄字，避免白字压在白底上看不清。 */
+    private static final int CHIP_ON_BG = 0xFF141414;
+    private static final int CHIP_ON_FG = 0xFFFFD24A;
 
     private Ui ui;
     private Handler handler;
@@ -52,6 +61,7 @@ public final class ToolboxActivity extends ThemedActivity {
     private int focusMinutes = FocusPlan.DEFAULT_FOCUS;
     private int breakMinutes = FocusPlan.DEFAULT_BREAK;
     private int phase = FocusPlan.FOCUS;
+    private int pomodoroMode = FocusPlan.MODE_SIMPLE;
     private long endAt;                 // 系统墙钟毫秒
     private boolean running;
     private boolean locked;             // 当前是否处于 LockTask
@@ -60,9 +70,11 @@ public final class ToolboxActivity extends ThemedActivity {
     // 如果按墙钟继续跑，人不在页面上也算完成一轮 —— 那是假的专注。
     private boolean parked;
     private long parkedMillis;
+    private boolean confirmingStart;
+    private boolean resumeNoticeShown;
     private Ring ring;
-    private TextView clockView, phaseView, statusView, primaryBtn;
-    private LinearLayout presetBox;
+    private TextView clockView, phaseView, statusView, primaryBtn, footView;
+    private LinearLayout presetBox, modeBox, allowBox;
 
     /* ---------- 正念 ---------- */
     private int mindMinutes = 3;
@@ -89,6 +101,7 @@ public final class ToolboxActivity extends ThemedActivity {
         ui = new Ui(this);
         handler = new Handler(Looper.getMainLooper());
         String tool = getIntent().getStringExtra("tool");
+        resumeNoticeShown = !getIntent().getBooleanExtra(FocusSession.EXTRA_RESUME, false);
         if ("pomodoro".equals(tool)) pomodoroPage();
         else if ("mindful".equals(tool)) mindfulPage();
         else if ("future".equals(tool)) futurePage();
@@ -104,8 +117,11 @@ public final class ToolboxActivity extends ThemedActivity {
     @Override protected void onPause() {
         super.onPause();
         handler.removeCallbacksAndMessages(null);
+        // 打开专注重要应用时本页会退到后台。锁定期间仍需按墙钟走完并在后台解锁。
+        if (running && locked) handler.post(tick);
         // 有 LockTask 时页面本来就出不去，能走到这里只是系统事件，不算离开。
-        if (running && !locked && phase == FocusPlan.FOCUS) {
+        // 简易模式是普通计时器，离开页面也继续走。
+        if (running && pomodoroMode == FocusPlan.MODE_FOCUS && !locked && phase == FocusPlan.FOCUS) {
             parked = true;
             parkedMillis = Math.max(0L, leftMillis());
             running = false;
@@ -124,6 +140,16 @@ public final class ToolboxActivity extends ThemedActivity {
             endAt = System.currentTimeMillis() + parkedMillis;
             running = true;
             toast(T.s("离开专注页时计时停住了，现在接着走"));
+        }
+        if (running && phase == FocusPlan.FOCUS) {
+            Phase3Telemetry.startFocus(this, endAt);
+            if (pomodoroMode == FocusPlan.MODE_FOCUS && !locked) enterLockTask();
+            if (!resumeNoticeShown) {
+                resumeNoticeShown = true;
+                toast(pomodoroMode == FocusPlan.MODE_FOCUS
+                        ? T.s("专注会话已恢复，继续锁定到计时结束")
+                        : T.s("计时已恢复"));
+            }
         }
         handler.removeCallbacks(tick);
         handler.post(tick);
@@ -221,6 +247,12 @@ public final class ToolboxActivity extends ThemedActivity {
         phaseView.setGravity(Gravity.CENTER);
         content.addView(phaseView, new LinearLayout.LayoutParams(-1, -2));
 
+        modeBox = vertical();
+        LinearLayout.LayoutParams mlp = new LinearLayout.LayoutParams(-1, -2);
+        mlp.topMargin = ui.dp(8);
+        content.addView(modeBox, mlp);
+        buildModes();
+
         android.widget.FrameLayout dial = new android.widget.FrameLayout(this);
         LinearLayout.LayoutParams dlp = new LinearLayout.LayoutParams(-1, 0, 1f);
         dlp.topMargin = ui.dp(8);
@@ -239,6 +271,19 @@ public final class ToolboxActivity extends ThemedActivity {
         statusView.setGravity(Gravity.CENTER);
         content.addView(statusView, new LinearLayout.LayoutParams(-1, -2));
 
+        TextView statsLink = text(T.s("使用统计"), 13, ui.accent());
+        statsLink.setGravity(Gravity.CENTER);
+        statsLink.setPadding(0, ui.dp(8), 0, 0);
+        statsLink.setOnClickListener(v ->
+                startActivity(new Intent(this, PomodoroStatsActivity.class)));
+        content.addView(statsLink, new LinearLayout.LayoutParams(-1, -2));
+
+        allowBox = vertical();
+        LinearLayout.LayoutParams alp = new LinearLayout.LayoutParams(-1, -2);
+        alp.topMargin = ui.dp(8);
+        content.addView(allowBox, alp);
+        buildAllowlist();
+
         presetBox = vertical();
         LinearLayout.LayoutParams plp = new LinearLayout.LayoutParams(-1, -2);
         plp.topMargin = ui.dp(12);
@@ -254,15 +299,150 @@ public final class ToolboxActivity extends ThemedActivity {
         blp.topMargin = ui.dp(16);
         content.addView(primaryBtn, blp);
 
-        TextView foot = text(Guard.isOwner(this)
-                ? T.s("专注期间手机会被锁在本页：返回键、Home、暂停都关掉了，时间不走完出不去。")
-                : T.s("当前没有设备所有者权限，只能拦住返回键，Home 拦不住。要真正锁住请先完成设备所有者部署。"), 11, ui.text3());
-        foot.setGravity(Gravity.CENTER);
+        footView = text("", 11, ui.text3());
+        footView.setGravity(Gravity.CENTER);
         LinearLayout.LayoutParams flp = new LinearLayout.LayoutParams(-1, -2);
         flp.topMargin = ui.dp(10);
-        content.addView(foot, flp);
+        content.addView(footView, flp);
 
         refreshPomodoro();
+    }
+
+    private void buildModes() {
+        if (modeBox == null) return;
+        modeBox.removeAllViews();
+        LinearLayout line = row();
+        line.setGravity(Gravity.CENTER);
+        LinearLayout.LayoutParams llp = new LinearLayout.LayoutParams(-1, -2);
+        modeBox.addView(line, llp);
+
+        boolean simpleOn = pomodoroMode == FocusPlan.MODE_SIMPLE;
+        TextView simple = simpleOn
+                ? ui.chipSolid(T.s("简易模式"), CHIP_ON_FG, CHIP_ON_BG)
+                : ui.chip(T.s("简易模式"), ui.text(), ui.surface2());
+        simple.setGravity(Gravity.CENTER);
+        simple.setOnClickListener(v -> switchMode(FocusPlan.MODE_SIMPLE));
+        LinearLayout.LayoutParams slp = new LinearLayout.LayoutParams(0, ui.dp(38), 1f);
+        line.addView(simple, slp);
+
+        boolean focusOn = pomodoroMode == FocusPlan.MODE_FOCUS;
+        TextView focus = focusOn
+                ? ui.chipSolid(T.s("专注模式"), CHIP_ON_FG, CHIP_ON_BG)
+                : ui.chip(T.s("专注模式"), ui.text(), ui.surface2());
+        focus.setGravity(Gravity.CENTER);
+        focus.setOnClickListener(v -> switchMode(FocusPlan.MODE_FOCUS));
+        LinearLayout.LayoutParams flp = new LinearLayout.LayoutParams(0, ui.dp(38), 1f);
+        flp.leftMargin = ui.dp(8);
+        line.addView(focus, flp);
+    }
+
+    private void switchMode(int mode) {
+        if (running) {
+            toast(T.s("先暂停再切换模式"));
+            return;
+        }
+        pomodoroMode = mode == FocusPlan.MODE_FOCUS ? FocusPlan.MODE_FOCUS : FocusPlan.MODE_SIMPLE;
+        buildModes();
+        buildAllowlist();
+        saveFocusState();
+        refreshPomodoro();
+    }
+
+    private void buildAllowlist() {
+        if (allowBox == null) return;
+        allowBox.removeAllViews();
+        List<String> packages = FocusAllowlist.packages(this);
+
+        LinearLayout head = row();
+        head.setGravity(Gravity.CENTER_VERTICAL);
+        TextView title = text(packages.isEmpty()
+                        ? T.s("专注中可用")
+                        : T.f("专注中可用 · %d 个", packages.size()),
+                12, pomodoroMode == FocusPlan.MODE_FOCUS ? ui.text2() : ui.text3());
+        title.setLayoutParams(new LinearLayout.LayoutParams(0, -2, 1f));
+        head.addView(title);
+        TextView choose = text(T.s("选择"), 12,
+                FocusAllowlist.canEdit(this) ? ui.accent() : ui.text3());
+        choose.setPadding(ui.dp(12), ui.dp(4), 0, ui.dp(4));
+        choose.setOnClickListener(v -> pickFocusApps());
+        head.addView(choose);
+        allowBox.addView(head);
+
+        if (packages.isEmpty()) {
+            TextView empty = text(T.s("未设置 · 调整时段内选择"), 11, ui.text3());
+            empty.setGravity(Gravity.CENTER);
+            allowBox.addView(empty);
+            return;
+        }
+
+        HorizontalScrollView scroll = new HorizontalScrollView(this);
+        scroll.setHorizontalScrollBarEnabled(false);
+        LinearLayout apps = row();
+        apps.setPadding(0, ui.dp(6), 0, 0);
+        for (String pkg : packages) {
+            LinearLayout chip = appChip(pkg);
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-2, ui.dp(36));
+            lp.rightMargin = ui.dp(8);
+            apps.addView(chip, lp);
+        }
+        scroll.addView(apps);
+        allowBox.addView(scroll);
+        TextView hint = text(T.s("锁定期间可打开；返回键回到番茄钟"), 10, ui.text3());
+        hint.setGravity(Gravity.CENTER);
+        allowBox.addView(hint);
+    }
+
+    private LinearLayout appChip(final String pkg) {
+        android.content.pm.PackageManager pm = getPackageManager();
+        LinearLayout chip = row();
+        chip.setGravity(Gravity.CENTER_VERTICAL);
+        chip.setPadding(ui.dp(10), 0, ui.dp(12), 0);
+        chip.setBackground(ui.round(ui.surface2(), 18f));
+
+        ImageView icon = new ImageView(this);
+        try {
+            icon.setImageDrawable(pm.getApplicationIcon(pkg));
+        } catch (Throwable ignored) {
+        }
+        chip.addView(icon, new LinearLayout.LayoutParams(ui.dp(18), ui.dp(18)));
+        TextView label = text(Guard.labelOf(pm, pkg), 12, ui.text());
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-2, -2);
+        lp.leftMargin = ui.dp(6);
+        chip.addView(label, lp);
+        chip.setContentDescription(Guard.labelOf(pm, pkg));
+        chip.setOnClickListener(v -> launchFocusApp(pkg));
+        return chip;
+    }
+
+    private void pickFocusApps() {
+        if (!FocusAllowlist.canEdit(this)) {
+            toast(T.f("专注重要应用只能在调整时段 %s 内修改", TimeWindow.label(this)));
+            return;
+        }
+        Intent intent = new Intent(this, AppPickerActivity.class)
+                .putStringArrayListExtra(AppPickerActivity.EXTRA_PRESELECT,
+                        new ArrayList<>(FocusAllowlist.packages(this)))
+                .putExtra(AppPickerActivity.EXTRA_TITLE, T.s("专注中允许打开的应用"))
+                .putExtra(AppPickerActivity.EXTRA_HINT,
+                        T.f("这些应用可在专注锁定期间打开；返回键回到番茄钟。只能在调整时段 %s 内修改。",
+                                TimeWindow.label(this)));
+        startActivityForResult(intent, REQ_FOCUS_ALLOW);
+    }
+
+    private void launchFocusApp(String pkg) {
+        android.content.pm.PackageManager pm = getPackageManager();
+        String label = Guard.labelOf(pm, pkg);
+        Intent launch = pm.getLaunchIntentForPackage(pkg);
+        if (launch == null) {
+            toast(T.f("%s 未安装或没有桌面入口", label));
+            return;
+        }
+        launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED);
+        try {
+            startActivity(launch);
+        } catch (Throwable error) {
+            toast(T.f("未能打开 %s", label));
+        }
     }
 
     private void buildPresets() {
@@ -271,8 +451,9 @@ public final class ToolboxActivity extends ThemedActivity {
         LinearLayout line = row();
         for (int i = 0; i < FocusPlan.FOCUS_MINUTES.length; i++) {
             final int minutes = FocusPlan.FOCUS_MINUTES[i];
-            TextView chip = ui.chip(minutes + T.s(" 分"), minutes == focusMinutes ? ui.onAccent() : ui.text(),
-                    minutes == focusMinutes ? ui.accent() : ui.surface2());
+            TextView chip = minutes == focusMinutes
+                    ? ui.chipSolid(minutes + T.s(" 分"), CHIP_ON_FG, CHIP_ON_BG)
+                    : ui.chip(minutes + T.s(" 分"), ui.text(), ui.surface2());
             chip.setGravity(Gravity.CENTER);
             LinearLayout.LayoutParams clp = new LinearLayout.LayoutParams(0, ui.dp(38), 1f);
             if (i > 0) clp.leftMargin = ui.dp(8);
@@ -295,8 +476,9 @@ public final class ToolboxActivity extends ThemedActivity {
         LinearLayout rest = row();
         for (int i = 0; i < FocusPlan.BREAK_MINUTES.length; i++) {
             final int minutes = FocusPlan.BREAK_MINUTES[i];
-            TextView chip = ui.chip(minutes + T.s(" 分"), minutes == breakMinutes ? ui.onAccent() : ui.text(),
-                    minutes == breakMinutes ? ui.accent() : ui.surface2());
+            TextView chip = minutes == breakMinutes
+                    ? ui.chipSolid(minutes + T.s(" 分"), CHIP_ON_FG, CHIP_ON_BG)
+                    : ui.chip(minutes + T.s(" 分"), ui.text(), ui.surface2());
             chip.setGravity(Gravity.CENTER);
             LinearLayout.LayoutParams clp = new LinearLayout.LayoutParams(0, ui.dp(38), 1f);
             if (i > 0) clp.leftMargin = ui.dp(8);
@@ -343,12 +525,44 @@ public final class ToolboxActivity extends ThemedActivity {
             refreshPomodoro();
             return;
         }
+        if (phase == FocusPlan.FOCUS && pomodoroMode == FocusPlan.MODE_FOCUS) {
+            confirmFocusStart();
+            return;
+        }
+        startCurrentPhase();
+    }
+
+    /** 开始专注前再次确认，避免误触直接进入锁定。 */
+    private void confirmFocusStart() {
+        if (confirmingStart) return;
+        confirmingStart = true;
+        int allowed = FocusAllowlist.packages(this).size();
+        String message = T.f(
+                "接下来 %d 分钟会锁定在本页；返回、Home、暂停和关机菜单都会关闭，倒计时结束才解锁。",
+                focusMinutes);
+        if (allowed > 0) {
+            message += " " + T.f(
+                    "你设置的 %d 个专注重要应用仍可打开，返回键回到计时页。", allowed);
+        }
+        ThemeStore.dialog(this)
+                .setTitle(T.s("开始专注"))
+                .setMessage(message)
+                .setNegativeButton(T.s("取消"), (dialog, which) -> confirmingStart = false)
+                .setPositiveButton(T.s("开始专注"), (dialog, which) -> {
+                    confirmingStart = false;
+                    startCurrentPhase();
+                })
+                .setOnCancelListener(dialog -> confirmingStart = false)
+                .show();
+    }
+
+    private void startCurrentPhase() {
         if (endAt <= System.currentTimeMillis()) {
             phaseTotal = FocusPlan.phaseMillis(phase, focusMinutes, breakMinutes);
             endAt = System.currentTimeMillis() + phaseTotal;
         }
         running = true;
-        if (phase == FocusPlan.FOCUS) enterLockTask();
+        if (FocusPlan.shouldLock(pomodoroMode, phase)) enterLockTask();
         if (phase == FocusPlan.FOCUS) Phase3Telemetry.startFocus(this, endAt);
         handler.removeCallbacks(tick);
         handler.post(tick);
@@ -407,12 +621,39 @@ public final class ToolboxActivity extends ThemedActivity {
                     phase == FocusPlan.BREAK ? ui.green() : ui.accent());
         }
         if (primaryBtn != null) {
-            if (running) primaryBtn.setText(locked && phase == FocusPlan.FOCUS ? T.s("专注中") : T.s("暂停"));
+            if (running) primaryBtn.setText(FocusPlan.shouldLock(pomodoroMode, phase) && locked ? T.s("专注中") : T.s("暂停"));
+            else if (pomodoroMode == FocusPlan.MODE_SIMPLE) primaryBtn.setText(T.s("开始计时"));
             else primaryBtn.setText(phase == FocusPlan.BREAK ? T.s("开始休息") : T.s("开始专注"));
         }
         if (statusView != null) {
-            if (running) statusView.setText(locked ? T.s("已锁定在本页 · 时间到才解锁") : T.s("计时中 · 返回键已被拦住"));
-            else statusView.setText(phase == FocusPlan.BREAK ? T.s("休息 ") + breakMinutes + T.s(" 分钟") : focusMinutes + T.s(" 分钟一轮，做完再休息"));
+            if (running) {
+                if (locked) {
+                    int allowed = FocusAllowlist.packages(this).size();
+                    statusView.setText(allowed > 0
+                            ? T.s("已锁定 · 重要应用仍可打开")
+                            : T.s("已锁定在本页 · 时间到才解锁"));
+                }
+                else if (pomodoroMode == FocusPlan.MODE_SIMPLE) statusView.setText(T.s("计时中 · 简易模式不锁机"));
+                else statusView.setText(T.s("计时中 · 返回键已被拦住"));
+            } else if (phase == FocusPlan.BREAK) {
+                statusView.setText(T.s("休息 ") + breakMinutes + T.s(" 分钟"));
+            } else if (pomodoroMode == FocusPlan.MODE_SIMPLE) {
+                statusView.setText(focusMinutes + T.s(" 分钟一轮，只计时"));
+            } else {
+                statusView.setText(focusMinutes + T.s(" 分钟一轮，做完再休息"));
+            }
+        }
+        if (footView != null) {
+            if (pomodoroMode == FocusPlan.MODE_SIMPLE) {
+                footView.setText(T.s("简易模式只计时，不锁定手机；可以暂停、退出，离开页面也会继续计时。"));
+            } else {
+                int allowed = FocusAllowlist.packages(this).size();
+                footView.setText(Guard.isOwner(this)
+                        ? allowed > 0
+                        ? T.f("专注期间锁定在本页，但设置的 %d 个重要应用仍可打开；返回键回到计时页。", allowed)
+                        : T.s("专注期间手机会被锁在本页：返回键、Home、暂停都关掉了，时间不走完出不去。")
+                        : T.s("当前没有设备所有者权限，只能拦住返回键，Home 拦不住。要真正锁住请先完成设备所有者部署。"));
+            }
         }
     }
 
@@ -421,6 +662,8 @@ public final class ToolboxActivity extends ThemedActivity {
         focusMinutes = p.getInt("focus", FocusPlan.DEFAULT_FOCUS);
         breakMinutes = p.getInt("brk", FocusPlan.DEFAULT_BREAK);
         phase = p.getInt("phase", FocusPlan.FOCUS);
+        pomodoroMode = p.getInt("mode", FocusPlan.MODE_SIMPLE) == FocusPlan.MODE_FOCUS
+                ? FocusPlan.MODE_FOCUS : FocusPlan.MODE_SIMPLE;
         endAt = p.getLong("endAt", 0L);
         running = p.getBoolean("running", false);
         phaseTotal = FocusPlan.phaseMillis(phase, focusMinutes, breakMinutes);
@@ -453,6 +696,7 @@ public final class ToolboxActivity extends ThemedActivity {
                 .putInt("focus", focusMinutes)
                 .putInt("brk", breakMinutes)
                 .putInt("phase", phase)
+                .putInt("mode", pomodoroMode)
                 .putLong("endAt", endAt)
                 .putBoolean("running", running)
                 .putBoolean("parked", parked)
@@ -466,7 +710,14 @@ public final class ToolboxActivity extends ThemedActivity {
         try {
             DevicePolicyManager d = Guard.dpm(this);
             if (d == null) return false;
-            d.setLockTaskPackages(Guard.admin(this), new String[]{getPackageName()});
+            applyLockTaskPackages(d);
+            if (Build.VERSION.SDK_INT >= 28) {
+                try {
+                    d.setLockTaskFeatures(Guard.admin(this), DevicePolicyManager.LOCK_TASK_FEATURE_NONE);
+                } catch (Throwable ignored) {
+                    // 仍保留基础 LockTask；个别厂商不支持关闭全局操作时不让整个锁定失败。
+                }
+            }
             startLockTask();
             locked = true;
             return true;
@@ -476,6 +727,11 @@ public final class ToolboxActivity extends ThemedActivity {
         }
     }
 
+    private void applyLockTaskPackages(DevicePolicyManager d) {
+        List<String> packages = FocusAllowlist.lockPackages(this);
+        d.setLockTaskPackages(Guard.admin(this), packages.toArray(new String[0]));
+    }
+
     private void leaveLockTask() {
         if (!locked) return;
         try {
@@ -483,6 +739,25 @@ public final class ToolboxActivity extends ThemedActivity {
         } catch (Throwable ignored) {
         }
         locked = false;
+    }
+
+    @Override protected void onActivityResult(int request, int result, Intent data) {
+        super.onActivityResult(request, result, data);
+        if (request != REQ_FOCUS_ALLOW || result != RESULT_OK || data == null) return;
+        ArrayList<String> picked = data.getStringArrayListExtra("picked");
+        if (picked == null) return;
+        try {
+            FocusAllowlist.save(this, picked);
+            if (locked) {
+                DevicePolicyManager d = Guard.dpm(this);
+                if (d != null) applyLockTaskPackages(d);
+            }
+            toast(T.f("已保存专注重要应用 · %d 个", FocusAllowlist.packages(this).size()));
+        } catch (RuntimeException error) {
+            toast(error.getMessage() == null ? T.s("专注重要应用未能保存") : error.getMessage());
+        }
+        buildAllowlist();
+        refreshPomodoro();
     }
 
     /* ==================== 正念空间 ==================== */

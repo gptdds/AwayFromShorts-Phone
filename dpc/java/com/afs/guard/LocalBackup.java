@@ -41,7 +41,7 @@ final class LocalBackup {
         if(p.equals("afs_time_window"))return oneOf(k,"start","end","default_22_23");
         if(p.equals("afs_day_boundary"))return oneOf(k,"reset_hour","reset_minute","unified_0am","pending_hour","pending_minute","pending_at");
         if(p.equals("afs_amt"))return k.startsWith("amt_");
-        if(p.equals("afs_focus"))return oneOf(k,"focus","brk");
+        if(p.equals("afs_focus"))return oneOf(k,"focus","brk",FocusAllowlist.KEY);
         if(p.equals("afs_tool_shelf"))return oneOf(k,"home_order","box_order");
         if(p.equals("afs_future"))return k.equals("events");
         if(p.equals("afs_mind"))return oneOf(k,"day","minutes");

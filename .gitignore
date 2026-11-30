@@ -30,6 +30,9 @@ dpc/test/fixture-plugin/build/
 # 临时诊断包与运维指令文件
 /afs-diag.apk
 /afs-command.json
+/ai-adjustments.lock
+/ai-adjustments.json
+/ai-adjustments.log.jsonl
 
 # 本机 UI dump 与 JVM 崩溃日志
 /afs-cards*.xml

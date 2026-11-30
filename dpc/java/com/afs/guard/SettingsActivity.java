@@ -100,9 +100,7 @@ public final class SettingsActivity extends ThemedActivity {
         LinearLayout control = ui.card();
         body.addView(control, ui.gap(10));
         row(control, Lang.t(this, "总开关", "Master switch"),
-                MasterSwitch.enabled(this)
-                        ? T.s("已开启 · 仅调整时段可修改")
-                        : T.s("已关闭 · 调整时段已清零（可预设）"),
+                masterSummary(),
                 this::toggleMasterSwitch);
         row(control, Lang.t(this, "自律规则", "Self-control rules"), ControlActivity.summary(this),
                 () -> startActivity(new Intent(this, ControlActivity.class)));
@@ -110,6 +108,7 @@ public final class SettingsActivity extends ThemedActivity {
                 () -> FreezeWeekdayPolicyDialog.show(this, ui, this::render));
         row(control, T.s("AI/外部调整"), AiAdjustmentStore.summary(this),
                 this::showAiAdjustmentStats);
+        row(control, T.s("AI 调整协议"), T.s("查看内置协议文本"), this::showAiProtocol);
         row(control, T.s("学习联动绑定"), LearningBindings.summary(this),
                 this::editLearningBindings);
         row(control, T.s("每日时间限额重置时间"), DayBoundary.summary(this),
@@ -224,17 +223,24 @@ public final class SettingsActivity extends ThemedActivity {
             return;
         }
         if (!MasterSwitch.enabled(this)) {
-            if (!MasterSwitch.setEnabled(this, true)) {
-                toast(T.s("总开关未能开启"));
-                return;
-            }
-            toast(T.s("总开关已开启，原有规则已恢复执行"));
-            render();
+            ThemeStore.dialog(this)
+                    .setTitle(T.s("开启总开关"))
+                    .setMessage(T.s("开启后会立即恢复冻结、使用限额、学习联动、断网、页面拦截、锁机和亮屏灰度。确定开启？"))
+                    .setNegativeButton(T.s("取消"), null)
+                    .setPositiveButton(T.s("开启"), (dialog, which) -> {
+                        if (!MasterSwitch.setEnabled(this, true)) {
+                            toast(T.s("总开关未能开启"));
+                            return;
+                        }
+                        toast(T.s("总开关已开启，原有规则已恢复执行"));
+                        render();
+                    })
+                    .show();
             return;
         }
         ThemeStore.dialog(this)
                 .setTitle(T.s("关闭总开关"))
-                .setMessage(T.s("关闭后会立即解除应用冻结、使用限额、学习联动、断网、页面拦截、锁机和亮屏灰度；调整时段会清零。全部规则与名单都会保留，之后随时可以重新开启。"))
+                .setMessage(T.s("关闭后会立即解除应用冻结、使用限额、学习联动、断网、页面拦截、锁机和亮屏灰度；调整时段会清零。全部规则与名单都会保留，15 分钟后自动重新开启。"))
                 .setNegativeButton(T.s("取消"), null)
                 .setPositiveButton(T.s("关闭"), (dialog, which) -> {
                     if (!MasterSwitch.setEnabled(this, false)) {
@@ -242,16 +248,44 @@ public final class SettingsActivity extends ThemedActivity {
                                 TimeWindow.label(this)));
                         return;
                     }
-                    toast(T.s("总开关已关闭，调整时段已清零；规则和名单已保留"));
+                    toast(T.s("总开关已关闭，调整时段已清零；规则和名单已保留，15 分钟后自动重新开启"));
                     render();
                 })
                 .show();
+    }
+
+    private String masterSummary() {
+        long due = MasterSwitch.autoOnAt(this);
+        if (MasterSwitch.enabled(this)) {
+            return T.s("已开启 · 仅调整时段可修改");
+        }
+        String at = due <= 0L ? "" : new java.text.SimpleDateFormat("HH:mm",
+                java.util.Locale.CHINA).format(new java.util.Date(due));
+        return due > 0L ? T.f("已关闭 · %s 自动开启", at)
+                : T.s("已关闭 · 调整时段已清零（可预设）");
     }
 
     private void showAiAdjustmentStats() {
         ThemeStore.dialog(this)
                 .setTitle(T.s("AI/外部调整统计"))
                 .setMessage(AiAdjustmentStore.detail(this))
+                .setNeutralButton(T.s("查看协议"), (dialog, which) -> showAiProtocol())
+                .setPositiveButton(T.s("知道了"), null)
+                .show();
+    }
+
+    private void showAiProtocol() {
+        ScrollView scroll = new ScrollView(this);
+        TextView text = new TextView(this);
+        text.setText(AiProtocol.read(this));
+        text.setTextSize(13);
+        text.setTextColor(ui.text());
+        text.setLineSpacing(ui.dp(3), 1f);
+        text.setPadding(ui.dp(20), ui.dp(12), ui.dp(20), ui.dp(12));
+        scroll.addView(text);
+        ThemeStore.dialog(this)
+                .setTitle(T.s("AI 调整协议"))
+                .setView(scroll)
                 .setPositiveButton(T.s("知道了"), null)
                 .show();
     }

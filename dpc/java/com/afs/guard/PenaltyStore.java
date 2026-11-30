@@ -66,6 +66,8 @@ final class PenaltyStore {
     static synchronized void add(Context c,long amount,long now){add(c,amount,now,SRC_TABOO);}
     static synchronized void add(Context c,long amount,long now,int src){if(amount<=0)return;migrate(c,now);JSONObject entries=read(c);append(c,entries,amount,now,src);save(c,entries,c.getSharedPreferences(StudyGate.TABOO_SP,0).edit());}
     static synchronized boolean holding(Context c,String pkg,long now){migrate(c,now);JSONObject plan=entries(c).optJSONObject(pkg);return plan!=null&&PenaltyTiming.active(plan.optLong("from"),plan.optLong("until"),now);}
+    /** 当前挂着的罚时条目数（诊断用：证明冻结延长真的落盘了）。 */
+    static synchronized int count(Context c){migrate(c,System.currentTimeMillis());return entries(c).length();}
     /**
      * 这一格罚时是不是「打卡没完成」来的。
      *

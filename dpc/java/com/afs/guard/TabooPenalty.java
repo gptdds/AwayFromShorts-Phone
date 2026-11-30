@@ -1,8 +1,6 @@
 package com.afs.guard;
 
 import android.content.Context;
-import android.content.SharedPreferences;
-
 /**
  * The single implementation of a taboo-card penalty.
  *
@@ -14,20 +12,16 @@ final class TabooPenalty {
     private TabooPenalty() {
     }
 
-    private static SharedPreferences prefs(Context c) {
-        return c.getSharedPreferences(StudyGate.TABOO_SP, Context.MODE_PRIVATE);
-    }
-
     static int minutes(Context c) {
-        return prefs(c).getInt("penalty_min", PenaltyStore.DEFAULT_TABOO_MIN);
+        return TabooStore.read(c).minutes;
     }
 
     static boolean freezeEnabled(Context c) {
-        return prefs(c).getBoolean("penalty_freeze", true);
+        return TabooStore.read(c).freeze;
     }
 
     static boolean quotaEnabled(Context c) {
-        return prefs(c).getBoolean("penalty_quota", true);
+        return TabooStore.read(c).quota;
     }
 
     static String summary(Context c) {

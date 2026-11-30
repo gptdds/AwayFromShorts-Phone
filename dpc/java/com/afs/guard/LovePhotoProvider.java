@@ -4,12 +4,17 @@ import android.content.ContentProvider;
 import android.content.ContentValues;
 import android.database.Cursor;
 import android.database.MatrixCursor;
+import android.graphics.BitmapFactory;
+import android.content.ContentResolver;
 import android.net.Uri;
 import android.os.ParcelFileDescriptor;
 import android.provider.OpenableColumns;
 
 import java.io.File;
+import java.io.FileOutputStream;
 import java.io.FileNotFoundException;
+import java.io.IOException;
+import java.io.InputStream;
 
 /** 热爱券照片的私有文件通道：只允许相机写入固定目录里的 UUID.jpg。 */
 public final class LovePhotoProvider extends ContentProvider {
@@ -29,6 +34,48 @@ public final class LovePhotoProvider extends ContentProvider {
     static Uri uri(android.content.Context c, File file) {
         return new Uri.Builder().scheme("content").authority(AUTHORITY)
                 .appendPath(file.getName()).build();
+    }
+
+    /** 相机返回的文件必须真的能解码成图片，否则只是占位/错误内容。 */
+    static boolean decodable(File file) {
+        if (file == null || !file.isFile() || file.length() <= 0L) {
+            return false;
+        }
+        BitmapFactory.Options bounds = new BitmapFactory.Options();
+        bounds.inJustDecodeBounds = true;
+        BitmapFactory.decodeFile(file.getAbsolutePath(), bounds);
+        return bounds.outWidth > 0 && bounds.outHeight > 0;
+    }
+
+    /** 相机写进 MediaStore 的临时图也按同样标准校验。 */
+    static boolean decodable(ContentResolver cr, Uri uri) {
+        if (cr == null || uri == null) return false;
+        InputStream in = null;
+        try {
+            in = cr.openInputStream(uri);
+            if (in == null) return false;
+            BitmapFactory.Options bounds = new BitmapFactory.Options();
+            bounds.inJustDecodeBounds = true;
+            BitmapFactory.decodeStream(in, null, bounds);
+            return bounds.outWidth > 0 && bounds.outHeight > 0;
+        } catch (Throwable error) {
+            return false;
+        } finally {
+            if (in != null) try { in.close(); } catch (IOException ignored) { }
+        }
+    }
+
+    /** 把相机写好的临时图拷回应用私有目录。 */
+    static void copy(ContentResolver cr, Uri src, File dst) throws IOException {
+        InputStream in = cr == null || src == null ? null : cr.openInputStream(src);
+        if (in == null) throw new IOException("Photo stream unavailable");
+        try (FileOutputStream out = new FileOutputStream(dst, false)) {
+            byte[] buffer = new byte[8192];
+            int read;
+            while ((read = in.read(buffer)) > 0) out.write(buffer, 0, read);
+        } finally {
+            try { in.close(); } catch (IOException ignored) { }
+        }
     }
 
     private String name(Uri uri) {
@@ -51,11 +98,12 @@ public final class LovePhotoProvider extends ContentProvider {
             File file = file(getContext(), name(uri));
             if (mode == null) mode = "r";
             int flags;
-            if ("r".equals(mode)) flags = ParcelFileDescriptor.MODE_READ_ONLY;
-            else if ("w".equals(mode) || "wt".equals(mode))
-                flags = ParcelFileDescriptor.MODE_CREATE | ParcelFileDescriptor.MODE_TRUNCATE | ParcelFileDescriptor.MODE_WRITE_ONLY;
-            else if ("rw".equals(mode) || "rwt".equals(mode))
+            if (mode.startsWith("rw"))
                 flags = ParcelFileDescriptor.MODE_CREATE | ParcelFileDescriptor.MODE_TRUNCATE | ParcelFileDescriptor.MODE_READ_WRITE;
+            else if (mode.startsWith("w"))
+                flags = ParcelFileDescriptor.MODE_CREATE | ParcelFileDescriptor.MODE_TRUNCATE | ParcelFileDescriptor.MODE_WRITE_ONLY;
+            else if (mode.startsWith("r"))
+                flags = ParcelFileDescriptor.MODE_READ_ONLY;
             else throw new FileNotFoundException("Unsupported mode");
             File parent = file.getParentFile();
             if (parent != null && !parent.isDirectory() && !parent.mkdirs())

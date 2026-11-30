@@ -11,16 +11,32 @@ import android.util.Log;
  * increase the counter and does not add a penalty.</p>
  */
 final class ExternalAdjustment {
+    /** One audited write operation. */
+    interface Action {
+        void run() throws Exception;
+    }
+
     private ExternalAdjustment() {
     }
 
     static String snapshot(Context c) {
         try {
-            return RuleStore.exportRules(c) + "\n--quota--\n"
-                    + DailyQuotaStore.snapshot(c).config.toString();
+            return ProtectedConfig.snapshot(c);
         } catch (RuntimeException error) {
             return "";
         }
+    }
+
+    /**
+     * Runs one external write against the same snapshot/count/penalty entry.
+     *
+     * <p>Every AI, shell, cloud or restore path should use this instead of
+     * hand-rolling its own before/after check.</p>
+     */
+    static boolean around(Context c, String source, Action action) throws Exception {
+        String before = snapshot(c);
+        action.run();
+        return recordIfChanged(c, before, source);
     }
 
     /** Returns true when the configuration actually changed. */
@@ -35,6 +51,8 @@ final class ExternalAdjustment {
         }
         try {
             TabooPenalty.Result result = TabooPenalty.apply(c, now);
+            AiAdjustmentStore.recordPenalty(c, now, result.until, result.quotaCells);
+            Hub.markConfigDirty(c);
             Log.i(Guard.TAG, "external adjustment: " + source + " " + result.freezeText()
                     + result.quotaText() + " → until=" + result.until);
         } catch (RuntimeException error) {

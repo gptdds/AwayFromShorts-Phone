@@ -36,13 +36,14 @@ public final class CrossContractTest {
         }
         check(info.getString("platform").equals("phone"), "phone capability platform");
         check(info.getString("contractHash")
-                .equals("3f864681f65395760fa1da579bce0697b302cc7a4f29dad26b5bb1572cad6fd8"),
+                .equals("369546e468577290e3c5f771b8027a2b5f4f76aade57be5dd72a494413f214a4"),
                 "asset hash");
         JSONArray supported = info.getJSONArray("supportedFeatures");
         check(contains(supported, "freeze.weekday-pause"), "weekday pause supported");
         check(contains(supported, "quota.or-set"), "OR-set supported");
         check(contains(supported, "memo.markdown"), "memo markdown supported");
         check(contains(supported, "freeze.schedule"), "freeze schedule supported");
+        check(contains(supported, "penalty.taboo"), "taboo penalty contract supported");
 
         JSONObject duplicate = new JSONObject(contract.toString());
         duplicate.getJSONArray("features").getJSONObject(0)

@@ -10,6 +10,7 @@ import android.os.Bundle;
 import com.afs.guard.Guard;
 import com.afs.guard.MasterSwitch;
 import com.afs.guard.NetBlockService;
+import com.afs.guard.TemporaryPardon;
 import com.afs.guard.TimeWindow;
 
 import java.util.Calendar;
@@ -34,6 +35,7 @@ public final class MasterSwitchDeviceTest extends Instrumentation {
         Context target = getTargetContext();
         SharedPreferences master = target.getSharedPreferences("afs_master_switch", Context.MODE_PRIVATE);
         SharedPreferences window = target.getSharedPreferences("afs_time_window", Context.MODE_PRIVATE);
+        SharedPreferences pardon = target.getSharedPreferences("afs_temporary_pardon", Context.MODE_PRIVATE);
         SharedPreferences guard = target.getSharedPreferences("afs_guard", Context.MODE_PRIVATE);
         boolean originalEnabled = MasterSwitch.enabled(target);
         boolean enabledExisted = master.contains("enabled");
@@ -64,6 +66,9 @@ public final class MasterSwitchDeviceTest extends Instrumentation {
 
             check(writeWindow(window, 0, 0), "always-open adjustment fixture saved");
             check(MasterSwitch.canEdit(target), "master switch is editable inside the window");
+            long pardonStart = System.currentTimeMillis() + 60_000L;
+            TemporaryPardon.set(target, "com.example.pardon", pardonStart, pardonStart + 30 * 60_000L);
+            check(TemporaryPardon.window(target) != null, "pardon fixture saved");
             check(MasterSwitch.setEnabled(target, false), "can switch off inside the window");
             check(!MasterSwitch.enabled(target), "off state persists");
             check(TimeWindow.start(target) == 0 && TimeWindow.end(target) == 0,
@@ -71,6 +76,9 @@ public final class MasterSwitchDeviceTest extends Instrumentation {
             check(window.getInt("start", -1) == 0 && window.getInt("end", -1) == 0
                             && window.getBoolean("cleared", false),
                     "cleared window persists as 00:00-00:00");
+            check(TemporaryPardon.window(target) != null,
+                    "master off preserves the temporary pardon");
+            check(!pardon.getAll().isEmpty(), "pardon data remains after master off");
 
             // 模拟旧版本遗留的 suspended 集合：总开关关闭后必须按设备策略释放，
             // 不能只依赖 RuleStore.applied。
@@ -101,6 +109,7 @@ public final class MasterSwitchDeviceTest extends Instrumentation {
             restoreBoolean(window, "cleared", clearedExisted, originalCleared);
             restoreBoolean(window, "default_22_23", defaultExisted, originalDefault);
             restoreBoolean(guard, "armed", armedExisted, originalArmed);
+            pardon.edit().clear().commit();
             try {
                 DevicePolicyManager dpm = (DevicePolicyManager) target.getSystemService(Context.DEVICE_POLICY_SERVICE);
                 if (dpm != null) {

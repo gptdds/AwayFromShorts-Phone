@@ -14,16 +14,22 @@ public final class GuardClock extends Application {
     @Override public void onTrimMemory(int level){super.onTrimMemory(level);if(level>=android.content.ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW)AppIcons.trim();}
     @Override public void onLowMemory(){super.onLowMemory();AppIcons.trim();}
     @Override public void onCreate() { super.onCreate();
-        /* 这一层在**第一帧之前**跑，任何几十毫秒的活都会变成白屏/卡顿。
-           所以同步做的只有「必须立刻就对」的两件：语言开关（决定 T.s 的行为）和
-           备份回滚（牵扯数据正确性，晚一步就可能读到半截数据）。
-           翻译表、额度迁移、各类缓存全部丢到后台。 */
+        /* 杩欎竴灞傚湪**绗竴甯т箣鍓?*璺戯紝浠讳綍鍑犲崄姣鐨勬椿閮戒細鍙樻垚鐧藉睆/鍗￠】銆?
+           鎵€浠ュ悓姝ュ仛鐨勫彧鏈夈€屽繀椤荤珛鍒诲氨瀵广€嶇殑涓や欢锛氳瑷€寮€鍏筹紙鍐冲畾 T.s 鐨勮涓猴級鍜?
+           澶囦唤鍥炴粴锛堢壍鎵暟鎹纭€э紝鏅氫竴姝ュ氨鍙兘璇诲埌鍗婃埅鏁版嵁锛夈€?
+           缈昏瘧琛ㄣ€侀搴﹁縼绉汇€佸悇绫荤紦瀛樺叏閮ㄤ涪鍒板悗鍙般€?*/
         try{T.refresh(this);}catch(RuntimeException ignored){}
         LocalBackup.startup(this);
         pin(this);
+        try{MasterSwitch.applyCodeForceOff(this);}
+        catch(RuntimeException error){android.util.Log.w("AFS","code force-off failed: "
+                + error.getClass().getSimpleName());}
+        try{MasterSwitch.rescheduleAutoOn(this);}
+        catch(RuntimeException error){android.util.Log.w("AFS","auto-on reschedule failed: "
+                + error.getClass().getSimpleName());}
         AfsDatabase.runAsync(() -> LegacyDatabaseMigration.run(GuardClock.this));
-        // 中文用户占绝大多数，翻译表对他完全没用 —— 丢后台；
-        // 选了 English 的必须先把表读进来，否则第一帧会先闪一下中文。
+        // 涓枃鐢ㄦ埛鍗犵粷澶у鏁帮紝缈昏瘧琛ㄥ浠栧畬鍏ㄦ病鐢?鈥斺€?涓㈠悗鍙帮紱
+        // 閫変簡 English 鐨勫繀椤诲厛鎶婅〃璇昏繘鏉ワ紝鍚﹀垯绗竴甯т細鍏堥棯涓€涓嬩腑鏂囥€?
         boolean english = false;
         try{english = T.english();}catch(RuntimeException ignored){}
         if (english) {
@@ -32,12 +38,12 @@ public final class GuardClock extends Application {
             runAsync("afs-i18n", () -> { try{T.init(GuardClock.this);}catch(RuntimeException ignored){} });
         }
         runAsync("afs-quota-migrate", () -> {
-            // 旧的全天额度并进每日限额格子，只跑一次；拿不到用量时留到下次。
+            // 鏃х殑鍏ㄥぉ棰濆害骞惰繘姣忔棩闄愰鏍煎瓙锛屽彧璺戜竴娆★紱鎷夸笉鍒扮敤閲忔椂鐣欏埌涓嬫銆?
             try{DailyQuotaStore.migrateLegacy(GuardClock.this);}
             catch(RuntimeException error){android.util.Log.w("AFS","legacy quota migration: "+error.getClass().getSimpleName());}
         });
         runAsync("afs-page-rule-migrate", () -> {
-            // 旧版内置的微信页面规则是按文字写的，微信不给文字 → 换成按窗口类名的版本。
+            // 鏃х増鍐呯疆鐨勫井淇￠〉闈㈣鍒欐槸鎸夋枃瀛楀啓鐨勶紝寰俊涓嶇粰鏂囧瓧 鈫?鎹㈡垚鎸夌獥鍙ｇ被鍚嶇殑鐗堟湰銆?
             try{PageRuleStore.seedBuiltins(GuardClock.this);}catch(RuntimeException ignored){}
         });
         Startup.prewarm(this);
@@ -48,7 +54,7 @@ public final class GuardClock extends Application {
         BundledStyles.register();
     }
 
-    /** 后台跑一件"失败了也不该影响启动"的事。 */
+    /** 鍚庡彴璺戜竴浠?澶辫触浜嗕篃涓嶈褰卞搷鍚姩"鐨勪簨銆?*/
     private static void runAsync(String name, Runnable work) {
         Thread thread = new Thread(work, name);
         thread.setPriority(Thread.MIN_PRIORITY);
@@ -62,7 +68,7 @@ public final class GuardClock extends Application {
         if (id.isEmpty()) {
             id = TimeZone.getDefault().getID();
             if (!p.edit().putString("schedule_timezone", id).commit())
-                throw new IllegalStateException(T.s("无法保存冻结时区"));
+                throw new IllegalStateException(T.s("鏃犳硶淇濆瓨鍐荤粨鏃跺尯"));
         }
         TimeZone zone = TimeZone.getTimeZone(id);
         // Also keep learning-day boundaries and their UI consistent with schedules.

@@ -6,7 +6,7 @@ import org.json.JSONObject;
  * 目标卡「下滑按禁忌卡认领」的离线回归。
  *
  * 覆盖两件事：
- *  1. 开关字段的兼容与往返：旧目标没有 downTaboo 字段时必须按关闭读取。
+ *  1. 开关字段的兼容与往返：旧目标没有 downTaboo 字段时按默认开启读取。
  *  2. 「今天已处理」只按目标 id + 日期窗口判定，不影响打卡记录本身。
  */
 final class GoalDownTabooTest {
@@ -28,13 +28,13 @@ final class GoalDownTabooTest {
     }
 
     public static void main(String[] args) throws Exception {
-        /* 1. 旧目标没有字段 → 默认关闭 */
+        /* 1. 旧目标没有字段 → 默认开启（2026-11-28 起下滑默认按禁忌认领） */
         JSONObject legacy = new JSONObject()
                 .put("id", "goal-1")
                 .put("name", "读论文")
                 .put("total", 10);
         StudyStore.G old = StudyStore.goalFrom(legacy);
-        ok(!old.downTaboo, "旧目标默认不开启下滑禁忌");
+        ok(old.downTaboo, "旧目标默认开启下滑禁忌");
         eq("goal-1", old.id, "id 保留");
 
         /* 2. 开启后写盘再读回仍是开启，其它字段不丢 */

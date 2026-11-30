@@ -15,6 +15,10 @@ public final class FocusPlan {
     public static final int FOCUS = 0;
     public static final int BREAK = 1;
 
+    /** 简易模式只计时；专注模式才在专注阶段锁机。 */
+    public static final int MODE_SIMPLE = 0;
+    public static final int MODE_FOCUS = 1;
+
     /** 专注时长可选（分钟）。25 是默认，50 适合整块写作。 */
     public static final int[] FOCUS_MINUTES = {15, 25, 45, 50};
     /** 休息时长可选（分钟）。 */
@@ -32,6 +36,17 @@ public final class FocusPlan {
 
     public static int nextPhase(int phase) {
         return phase == BREAK ? FOCUS : BREAK;
+    }
+
+    /** 只有「专注模式」的专注阶段才进入 LockTask；简易模式永远不锁。 */
+    public static boolean shouldLock(int mode, int phase) {
+        return mode == MODE_FOCUS && phase == FOCUS;
+    }
+
+    /** 重启后是否应该恢复专注页并重新锁定。 */
+    public static boolean shouldResume(int phase, boolean running, boolean parked,
+                                       long endAt, long now) {
+        return running && !parked && phase == FOCUS && endAt > now;
     }
 
     /** 该阶段应持续多久（毫秒）。参数越界时退回默认值，不让状态机炸掉。 */

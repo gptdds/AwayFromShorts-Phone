@@ -400,6 +400,16 @@ public final class Ui {
         return tv;
     }
 
+    /**
+     * 实色胶囊：选中态用。{@link #chip} 会按前景色做淡化底，
+     * 白字配白底就看不见了，这里直接用调用方给的底色。
+     */
+    public TextView chipSolid(String s, int fg, int fill) {
+        TextView tv = chip(s, fg, fill);
+        tv.setBackground(round(fill, 6f));
+        return tv;
+    }
+
     /** 把颜色朝页面底色拉近，做出参考稿里那种很淡的色块底。 */
     public int soft(int color, float amount) {
         int base = surface();

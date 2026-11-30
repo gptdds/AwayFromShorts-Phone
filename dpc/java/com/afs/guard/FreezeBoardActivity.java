@@ -3,6 +3,7 @@ package com.afs.guard;
 import android.animation.ValueAnimator;
 import android.app.Activity;
 import android.app.AlertDialog;
+import android.app.DatePickerDialog;
 import android.app.TimePickerDialog;
 import android.content.ClipData;
 import android.content.DialogInterface;
@@ -44,7 +45,9 @@ public class FreezeBoardActivity extends ThemedActivity {
     private static final int REQ_KEY = 74;
     private static final int REQ_QUOTA = 75;
     private static final int REQ_PARDON = 76;
-    private String pardonDraftPkg;
+    private static final int REQ_SLOT_APPS = 77;
+    private SlotEditor slotEditor;
+    private Set<String> pardonDraftPkgs = new LinkedHashSet<>();
     private long pardonDraftStartAt, pardonDraftEndAt;
     private boolean pardonDraftNew;
     private boolean pardonDraftReady;
@@ -93,9 +96,9 @@ public class FreezeBoardActivity extends ThemedActivity {
     private final Map<String,android.widget.FrameLayout> libraryCells=new java.util.LinkedHashMap<>();
     private int libraryRenderSeq;
     private final List<String> libraryCatalog=new ArrayList<>();
-    /** 应用库分两页：0＝冻结时段、1＝时间限额；拖拽时悬停另一页会自动切过去。 */
+    /** 应用库跟着二级页走：0＝冻结时段、1＝时间限额，两页各显示自己那一份，不再同时挂两个页签。 */
     private int libraryTab;
-    private TextView slotTab, quotaTab;
+    private TextView libraryScope;
     private final Map<UsageQuotaProgress,String> dailyBars=new java.util.HashMap<>();
     private final Map<TextView,String> dailyTexts=new java.util.HashMap<>();
     private final Map<TextView,String> orTexts=new java.util.HashMap<>();
@@ -290,7 +293,7 @@ public class FreezeBoardActivity extends ThemedActivity {
             if (detailMode == 2) usageCell();
             if (scroll != null) scroll.post(() -> scroll.scrollTo(0, restoreY));
         });
-        if (detailMode != 0) buildLibrary(); else library = null;
+        if (detailMode != 0) { libraryTab = detailMode == 2 ? 1 : 0; buildLibrary(); } else library = null;
         setContentView(FloatingNav.wrap(this,screen,2)); immersive();
         scroll.setOnDragListener((view, event) -> {
             if (event.getAction() == DragEvent.ACTION_DRAG_STARTED) return validDrag(event);
@@ -345,6 +348,8 @@ public class FreezeBoardActivity extends ThemedActivity {
     }
     /** 总览：冻结、临时赦免、时间限额三个同级入口；具体应用在二级页里。 */
     private View overviewCard() {
+        try { TemporaryPardon.expireIfDue(this, GuardClock.now(this).getTimeInMillis()); }
+        catch (RuntimeException ignored) { }
         int slotApps = 0;
         for (FreezeSlotStore.Slot slot : slots) slotApps += FreezeSlotStore.members(slot, rules).size();
         DailyQuotaData data = DailyQuotaStore.snapshot(this);
@@ -366,100 +371,132 @@ public class FreezeBoardActivity extends ThemedActivity {
         splitLp2.leftMargin = dp(58); splitLp2.rightMargin = dp(12);
         splitLp2.height=dp(18);split2.setBackgroundColor(android.graphics.Color.TRANSPARENT);
         card.addView(split2, splitLp2);
-        card.addView(overviewRow("✦", look.green(), T.s("临时赦免"),
-                TemporaryPardon.summary(this),
-                T.s("指定一个应用和一次性时间段；只能在调整时段内修改"),
-                v -> pardonEditor()));
+        card.addView(overviewRow("▤", look.green(), T.s("时间限额"),
+                T.f("%d 个额度 · %d 个应用", groups, quotaApps),
+                T.s("每个额度的分钟数、用量与重置时刻"), v -> { detailMode = 2; rebuild(); }));
         View split3 = new View(this);
         split3.setBackgroundColor(look.line());
         LinearLayout.LayoutParams splitLp3 = new LinearLayout.LayoutParams(-1, Math.max(1, dp(1)));
         splitLp3.leftMargin = dp(58); splitLp3.rightMargin = dp(12);
         splitLp3.height=dp(18);split3.setBackgroundColor(android.graphics.Color.TRANSPARENT);
         card.addView(split3, splitLp3);
-        card.addView(overviewRow("▤", look.green(), T.s("时间限额"),
-                T.f("%d 个额度 · %d 个应用", groups, quotaApps),
-                T.s("每个额度的分钟数、用量与重置时刻"), v -> { detailMode = 2; rebuild(); }));
+        card.addView(overviewRow("✦", look.green(), T.s("临时赦免"),
+                TemporaryPardon.summary(this),
+                TemporaryPardon.editHint(this),
+                v -> pardonEditor()));
         return card;
     }
 
     private void pardonEditor() {
-        if (!MasterSwitch.enabled(this)) {
-            toast(T.s("总开关关闭，当前没有需要临时赦免的限制"));
-            return;
+        // Always reload the saved window when opening from the overview. A stale
+        // draft left by a cancelled dialog used to make the excuse look empty
+        // after midnight or after the master switch auto-enabled.
+        Calendar now = GuardClock.now(this);
+        TemporaryPardon.Window saved = TemporaryPardon.window(this);
+        if (saved != null) {
+            pardonDraftPkgs = new LinkedHashSet<>(saved.pkgs);
+            pardonDraftStartAt = saved.start;
+            pardonDraftEndAt = saved.end;
+            pardonDraftNew = false;
+        } else {
+            pardonDraftPkgs = new LinkedHashSet<>();
+            pardonDraftStartAt = now.getTimeInMillis() / 60_000L * 60_000L;
+            pardonDraftEndAt = pardonDraftStartAt + 30 * 60_000L;
+            pardonDraftNew = true;
         }
-        if (!TimeWindow.canEdit(this)) {
-            toast(T.f("临时赦免只能在调整时段 %s 内修改", TimeWindow.label(this)));
-            return;
-        }
-        if (!pardonDraftReady) {
-            Calendar now = GuardClock.now(this);
-            TemporaryPardon.Window saved = TemporaryPardon.window(this);
-            if (saved != null) {
-                pardonDraftPkg = saved.pkg;
-                pardonDraftStartAt = saved.start;
-                pardonDraftEndAt = saved.end;
-                pardonDraftNew = false;
-            } else {
-                pardonDraftPkg = null;
-                pardonDraftStartAt = now.getTimeInMillis() / 60_000L * 60_000L;
-                pardonDraftEndAt = pardonDraftStartAt + 30 * 60_000L;
-                pardonDraftNew = true;
-            }
-            pardonDraftReady = true;
-        }
+        pardonDraftReady = true;
         showPardonEditor();
     }
 
     private void showPardonEditor() {
         TemporaryPardon.Window saved = TemporaryPardon.window(this);
         boolean hasSaved = saved != null;
+        boolean editable = TemporaryPardon.canEdit(this);
+        final String lockedHint = T.f("临时赦免只能在调整时段 %s 内修改", TimeWindow.label(this));
         LinearLayout form = new LinearLayout(this);
         form.setOrientation(LinearLayout.VERTICAL);
         form.setPadding(dp(16), dp(6), dp(16), dp(8));
 
-        String appTitle = pardonDraftPkg == null
-                ? T.s("选择要赦免的应用") : Guard.labelOf(getPackageManager(), pardonDraftPkg);
-        String appSubtitle = pardonDraftPkg == null
-                ? T.s("只影响这一个应用，不会赦免其他应用")
-                : pardonDraftPkg;
+        String appTitle = pardonDraftPkgs.isEmpty()
+                ? T.s("选择要赦免的应用")
+                : T.f("已选 %d 个应用", pardonDraftPkgs.size());
+        String appSubtitle = pardonDraftPkgs.isEmpty()
+                ? T.s("可以多选；选中的应用共用这一段时间")
+                : T.s("点击修改；选中的应用共用这一段时间");
         form.addView(panelAction("A", look.accent(), appTitle, appSubtitle, () -> {
+            if (!editable) {
+                toast(lockedHint);
+                return;
+            }
             if (pardonEditorDialog != null) pardonEditorDialog.dismiss();
             pickPardonApp();
         }));
 
         form.addView(panelAction("◷", look.accent(), T.s("开始时间"),
                 TemporaryPardon.dateTimeText(pardonDraftStartAt), () -> {
+                    if (!editable) {
+                        toast(lockedHint);
+                        return;
+                    }
                     if (pardonEditorDialog != null) pardonEditorDialog.dismiss();
                     pickPardonTime(true);
                 }));
         form.addView(panelAction("◷", look.accent(), T.s("结束时间"),
                 TemporaryPardon.dateTimeText(pardonDraftEndAt), () -> {
+                    if (!editable) {
+                        toast(lockedHint);
+                        return;
+                    }
                     if (pardonEditorDialog != null) pardonEditorDialog.dismiss();
                     pickPardonTime(false);
                 }));
-        form.addView(panelNote(T.s("这是一次性时间段，优先豁免所选应用的冻结时段、应用使用额度和每日限额。只能在调整时段内创建、延长或清除；学习联动、断网、罚时和钥匙门槛仍然生效。")));
+        String note;
+        if (!editable) {
+            note = T.f("当前不在调整时段 %s，这里只能查看已保存的赦免；修改要等到调整时段。",
+                    TimeWindow.label(this));
+        } else if (MasterSwitch.enabled(this)) {
+            note = T.s("这是一次性时间段，优先豁免所选应用的冻结时段、应用使用额度和每日限额。只能在调整时段内创建、延长或清除；学习联动、断网、罚时和钥匙门槛仍然生效。");
+        } else {
+            note = T.s("总开关关闭，保存后开启总开关生效；学习联动、断网、罚时和钥匙门槛仍然生效。");
+        }
+        form.addView(panelNote(note));
 
         ScrollView wrap = new ScrollView(this);
         wrap.addView(form);
-        AlertDialog dialog = ThemeStore.dialog(this)
+        AlertDialog.Builder builder = ThemeStore.dialog(this)
                 .setTitle(T.s("临时赦免"))
-                .setView(wrap)
-                .setNegativeButton(hasSaved ? T.s("清除赦免") : T.s("取消"), null)
-                .setPositiveButton(T.s("保存"), null)
-                .create();
+                .setView(wrap);
+        if (editable) {
+            builder.setPositiveButton(T.s("保存"), null)
+                    .setNegativeButton(hasSaved ? T.s("清除赦免") : T.s("取消"), null);
+        } else {
+            builder.setPositiveButton(T.s("关闭"), null);
+        }
+        AlertDialog dialog = builder.create();
         pardonEditorDialog = dialog;
         dialog.setOnShowListener(ignored -> {
+            if (!editable) {
+                dialog.getButton(AlertDialog.BUTTON_POSITIVE)
+                        .setOnClickListener(v -> dialog.dismiss());
+                return;
+            }
             dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> {
-                if (pardonDraftPkg == null || pardonDraftPkg.trim().isEmpty()) {
+                if (pardonDraftPkgs.isEmpty()) {
                     toast(T.s("先选择要赦免的应用"));
                     return;
                 }
                 try {
-                    TemporaryPardon.set(this, pardonDraftPkg,
+                    TemporaryPardon.set(this, pardonDraftPkgs,
                             pardonDraftStartAt, pardonDraftEndAt);
-                    String app = Guard.labelOf(getPackageManager(), pardonDraftPkg);
-                    toast(T.f("%s 已临时赦免 · %s", app,
-                            TemporaryPardon.rangeText(pardonDraftStartAt, pardonDraftEndAt)));
+                    String app = pardonDraftPkgs.size() == 1
+                            ? Guard.labelOf(getPackageManager(),
+                                    pardonDraftPkgs.iterator().next())
+                            : T.f("%d 个应用", pardonDraftPkgs.size());
+                    toast(MasterSwitch.enabled(this)
+                            ? T.f("%s 已临时赦免 · %s", app,
+                                    TemporaryPardon.rangeText(pardonDraftStartAt, pardonDraftEndAt))
+                            : T.f("%s 已预设临时赦免 · %s（开启总开关后生效）", app,
+                                    TemporaryPardon.rangeText(pardonDraftStartAt, pardonDraftEndAt)));
                     pardonDraftReady = false;
                     dialog.dismiss();
                     rebuild();
@@ -494,58 +531,64 @@ public class FreezeBoardActivity extends ThemedActivity {
     private void pickPardonApp() {
         Set<String> candidates = new LinkedHashSet<>(RuleStore.all(this).keySet());
         candidates.addAll(DailyQuotaStore.packages(this));
-        if (pardonDraftPkg != null && !pardonDraftPkg.isEmpty()) candidates.add(pardonDraftPkg);
+        candidates.addAll(pardonDraftPkgs);
         if (candidates.isEmpty()) {
             toast(T.s("先给应用设置冻结时段或时间限额"));
             return;
         }
-        ArrayList<String> preset = new ArrayList<>();
-        if (pardonDraftPkg != null && !pardonDraftPkg.isEmpty()) preset.add(pardonDraftPkg);
         Intent intent = new Intent(this, AppPickerActivity.class)
-                .putStringArrayListExtra(AppPickerActivity.EXTRA_PRESELECT, preset)
+                .putStringArrayListExtra(AppPickerActivity.EXTRA_PRESELECT,
+                        new ArrayList<>(pardonDraftPkgs))
                 .putStringArrayListExtra(AppPickerActivity.EXTRA_CANDIDATES,
                         new ArrayList<String>(candidates))
-                .putExtra(AppPickerActivity.EXTRA_SINGLE, true)
                 .putExtra(AppPickerActivity.EXTRA_TITLE, T.s("选择要赦免的应用"))
                 .putExtra(AppPickerActivity.EXTRA_HINT,
-                        T.s("只在这个一次性时间段内优先豁免这一个应用的冻结时段与时间限额"));
+                        T.s("可以多选；选中的应用共用这一段一次性赦免时间"));
         startActivityForResult(intent, REQ_PARDON);
     }
 
     private void pickPardonTime(boolean start) {
         long old = start ? pardonDraftStartAt : pardonDraftEndAt;
-        Calendar current = Calendar.getInstance();
+        Calendar current = GuardClock.now(this);
         current.setTimeInMillis(old);
-        TimePickerDialog picker = new TimePickerDialog(this, (view, hour, minute) -> {
-            Calendar candidate = Calendar.getInstance();
-            candidate.setTimeInMillis(old);
-            candidate.set(Calendar.HOUR_OF_DAY, hour);
-            candidate.set(Calendar.MINUTE, minute);
-            candidate.set(Calendar.SECOND, 0);
-            candidate.set(Calendar.MILLISECOND, 0);
-            long now = GuardClock.now(this).getTimeInMillis();
-            long nowMinute = now / 60_000L * 60_000L;
-            if (start) {
-                boolean expired = pardonDraftEndAt <= now;
-                if ((pardonDraftNew || old > now || expired)
-                        && candidate.getTimeInMillis() < nowMinute) {
-                    candidate.add(Calendar.DAY_OF_MONTH, 1);
+        DatePickerDialog date = new DatePickerDialog(this, (view, year, month, day) -> {
+            Calendar chosen = GuardClock.now(this);
+            chosen.setTimeInMillis(old);
+            chosen.set(Calendar.YEAR, year);
+            chosen.set(Calendar.MONTH, month);
+            chosen.set(Calendar.DAY_OF_MONTH, day);
+            TimePickerDialog time = new TimePickerDialog(this, (tv, hour, minute) -> {
+                chosen.set(Calendar.HOUR_OF_DAY, hour);
+                chosen.set(Calendar.MINUTE, minute);
+                chosen.set(Calendar.SECOND, 0);
+                chosen.set(Calendar.MILLISECOND, 0);
+                long value = chosen.getTimeInMillis();
+                long nowMinute = GuardClock.now(this).getTimeInMillis() / 60_000L * 60_000L;
+                if (start) {
+                    if (value < nowMinute) {
+                        toast(T.s("开始时间不能早于现在"));
+                        return;
+                    }
+                    pardonDraftStartAt = value;
+                    if (pardonDraftEndAt <= pardonDraftStartAt) {
+                        pardonDraftEndAt = pardonDraftStartAt + 30 * 60_000L;
+                    }
+                } else {
+                    if (value <= pardonDraftStartAt) {
+                        toast(T.s("结束时间必须晚于开始时间"));
+                        return;
+                    }
+                    pardonDraftEndAt = value;
                 }
-                pardonDraftStartAt = candidate.getTimeInMillis();
-                if (pardonDraftEndAt <= pardonDraftStartAt) {
-                    pardonDraftEndAt = pardonDraftStartAt + 30 * 60_000L;
-                }
-            } else {
-                while (candidate.getTimeInMillis() <= now
-                        || candidate.getTimeInMillis() <= pardonDraftStartAt) {
-                    candidate.add(Calendar.DAY_OF_MONTH, 1);
-                }
-                pardonDraftEndAt = candidate.getTimeInMillis();
-            }
-            if (screen != null) screen.post(this::showPardonEditor);
-        }, current.get(Calendar.HOUR_OF_DAY), current.get(Calendar.MINUTE), true);
-        picker.setTitle(start ? T.s("临时赦免开始时间") : T.s("临时赦免结束时间"));
-        picker.show();
+                if (screen != null) screen.post(this::showPardonEditor);
+            }, current.get(Calendar.HOUR_OF_DAY), current.get(Calendar.MINUTE), true);
+            time.setTitle(start ? T.s("临时赦免开始时间") : T.s("临时赦免结束时间"));
+            time.show();
+        }, current.get(Calendar.YEAR), current.get(Calendar.MONTH),
+                current.get(Calendar.DAY_OF_MONTH));
+        date.setTitle(start ? T.s("临时赦免开始日期") : T.s("临时赦免结束日期"));
+        date.getDatePicker().setMinDate(GuardClock.now(this).getTimeInMillis() - 1000L);
+        date.show();
     }
     private View overviewRow(String glyph, int color, String title, String subtitle,
                              String hint, View.OnClickListener click) {
@@ -646,15 +689,9 @@ public class FreezeBoardActivity extends ThemedActivity {
         libraryLabel = text(T.s("应用库"), 14, look.text()); libraryLabel.setTypeface(Typeface.DEFAULT_BOLD);
         head.addView(libraryLabel, new LinearLayout.LayoutParams(0, -2, 1));
         head.addView(text(T.s("可拖入／拖回"), 11, look.text3())); libraryContent.addView(head);
-        LinearLayout tabs=new LinearLayout(this);tabs.setPadding(0,dp(6),0,dp(2));
-        slotTab=text(T.s("冻结时段"),12,look.text2());quotaTab=text(T.s("时间限额"),12,look.text2());
-        slotTab.setGravity(Gravity.CENTER);quotaTab.setGravity(Gravity.CENTER);
-        LinearLayout.LayoutParams slotLp=new LinearLayout.LayoutParams(0,dp(32),1f);slotLp.rightMargin=dp(6);
-        tabs.addView(slotTab,slotLp);tabs.addView(quotaTab,new LinearLayout.LayoutParams(0,dp(32),1f));
-        libraryContent.addView(tabs);
-        slotTab.setOnClickListener(v->setLibraryTab(0));quotaTab.setOnClickListener(v->setLibraryTab(1));
-        hoverTab(slotTab,0);hoverTab(quotaTab,1);
-        paintLibraryTabs();
+        libraryScope=text(T.s(libraryTab==1?"只显示还能设使用限额的应用":"只显示还没放进冻结时段的应用"),11,look.text3());
+        libraryScope.setPadding(0,dp(6),0,dp(2));
+        libraryContent.addView(libraryScope);
         libraryTray = new HorizontalScrollView(this); libraryTray.setHorizontalScrollBarEnabled(false);
         libraryTrayApps = new LinearLayout(this);
         libraryTray.addView(libraryTrayApps);
@@ -720,7 +757,7 @@ public class FreezeBoardActivity extends ThemedActivity {
             else if(libraryTrayApps.indexOfChild(cell)!=i){libraryTrayApps.removeView(cell);libraryTrayApps.addView(cell,i);}
             cells.add(cell);
         }
-        if(libraryLabel!=null)libraryLabel.setText(T.s("应用库  ·  ")+shown.size());
+        if(libraryLabel!=null)libraryLabel.setText(T.s(libraryTab==1?"应用库 · 时间限额":"应用库 · 冻结时段")+"  ·  "+shown.size());
         final Runnable populate=()->{
             if(seq!=libraryRenderSeq||disposed||libraryHidden||libraryTray==null)return;
             int first=Math.max(0,libraryTray.getScrollX()/dp(108)-1),last=Math.min(shown.size(),(libraryTray.getScrollX()+Math.max(libraryTray.getWidth(),dp(320)))/dp(108)+2);
@@ -945,27 +982,6 @@ public class FreezeBoardActivity extends ThemedActivity {
                 : reason<0?T.s("正在检查状态"): (!rules.containsKey(app.pkg) || FreezeSlotStore.unassigned(rules.get(app.pkg))) ? T.s("待安排") : T.s("可使用"));
         app.detail.setTextColor(muted ? look.text3() : look.text2());
     }
-    /** 切换应用库的分页：只换每块瓦片上的说明，不重建列表，所以拖拽中切页也不会中断。 */
-    private void setLibraryTab(int tab){
-        if(libraryTab==tab)return;
-        libraryTab=tab;paintLibraryTabs();renderLibrary();
-    }
-    private void paintLibraryTabs(){
-        if(slotTab==null||quotaTab==null)return;
-        slotTab.setTextColor(libraryTab==0?look.onAccent():look.text2());
-        slotTab.setBackground(look.round(libraryTab==0?look.accent():look.surface2(),12f));
-        quotaTab.setTextColor(libraryTab==1?look.onAccent():look.text2());
-        quotaTab.setBackground(look.round(libraryTab==1?look.accent():look.surface2(),12f));
-    }
-    /** 拖着应用停在这一页上约 0.35 秒就自动切过去，手指不用离开屏幕。 */
-    private void hoverTab(View chip,final int tab){
-        chip.setOnDragListener((v,e)->{
-            if(e.getAction()==DragEvent.ACTION_DRAG_STARTED)return validDrag(e);
-            if(e.getAction()==DragEvent.ACTION_DRAG_ENTERED&&dragging)
-                v.postDelayed(()->{if(dragging)setLibraryTab(tab);},350);
-            return true;
-        });
-    }
     private boolean validDrag(DragEvent e) { return e.getLocalState() instanceof String && availableApps.contains((String)e.getLocalState()); }
     private void trackDrag(View view, DragEvent e) { int[] xy = new int[2]; view.getLocationOnScreen(xy); dragScreenY = xy[1] + (int)e.getY(); }
     private final Runnable autoScroll = new Runnable() {
@@ -1021,7 +1037,7 @@ public class FreezeBoardActivity extends ThemedActivity {
         if(current==null||FreezeSlotStore.unassigned(current)){toast(T.s("应用已在应用库中"));return;}
         if(lockedForMove(pkg)){toast(T.f("移除或移动名单要等调整时段 %s",TimeWindow.label(this)));return;}
         try{
-            RuleStore.put(this,pkg,FreezeSlotStore.withoutSchedule());dismissApplicationPanel();libraryTab=0;paintLibraryTabs();refreshAssignments();applyRules();
+            RuleStore.put(this,pkg,FreezeSlotStore.withoutSchedule());dismissApplicationPanel();libraryTab=0;refreshAssignments();applyRules();
             toast(AppUsageQuota.minutes(this,pkg)>0||DailyQuotaStore.snapshot(this).group(pkg)!=null?T.s("已返回应用库，使用限额改为全天累计"):T.s("已返回应用库"));
         }catch(RuntimeException error){toast(error.getMessage());}
     }
@@ -2035,9 +2051,17 @@ public class FreezeBoardActivity extends ThemedActivity {
         if (request == REQ_PARDON) {
             if (result == RESULT_OK && data != null) {
                 ArrayList<String> picked = data.getStringArrayListExtra("picked");
-                if (picked != null && !picked.isEmpty()) pardonDraftPkg = picked.get(0);
+                pardonDraftPkgs = picked == null
+                        ? new LinkedHashSet<>() : new LinkedHashSet<>(picked);
             }
             if (!isFinishing() && screen != null) screen.post(this::showPardonEditor);
+            return;
+        }
+        if (request == REQ_SLOT_APPS) {
+            if (slotEditor != null && result == RESULT_OK && data != null) {
+                ArrayList<String> picked = data.getStringArrayListExtra("picked");
+                if (picked != null) slotEditor.setMembers(picked);
+            }
             return;
         }
         if (request == REQ_KEY) {
@@ -2619,15 +2643,25 @@ public class FreezeBoardActivity extends ThemedActivity {
     private void editSlot(final FreezeSlotStore.Slot old) {
         new SlotEditor(old).show();
     }
+    private void chooseSlotApps(Set<String> selected) {
+        Intent intent = new Intent(this, AppPickerActivity.class)
+                .putStringArrayListExtra(AppPickerActivity.EXTRA_PRESELECT, new ArrayList<>(selected))
+                .putExtra(AppPickerActivity.EXTRA_TITLE, T.s("选择冻结应用"))
+                .putExtra(AppPickerActivity.EXTRA_HINT,
+                        T.s("选中的应用共用这一段冻结时间；也可以继续从应用库拖入"));
+        startActivityForResult(intent, REQ_SLOT_APPS);
+    }
     private final class SlotEditor {
         private final FreezeSlotStore.Slot old;
         private int days;
         private final List<int[]> windows = new ArrayList<>();
+        private final Set<String> members = new LinkedHashSet<>();
         private LinearLayout timeRows;
         private final CheckBox[] checks = new CheckBox[7];
         private Rule legacy;
         private boolean changed;
         private TextView validation;
+        private TextView selectedApps;
 
         private void validateSchedule() {
             if (validation == null) return;
@@ -2640,6 +2674,7 @@ public class FreezeBoardActivity extends ThemedActivity {
             if (rule == null) { legacy = old.rule; rule = new Rule(127, new int[0][2], true, true); }
             days = rule.days;
             for (int[] pair : rule.windows()) windows.add(pair);
+            if (old != null) members.addAll(FreezeSlotStore.members(old, RuleStore.all(FreezeBoardActivity.this)));
         }
         void show() {
             LinearLayout form = new LinearLayout(FreezeBoardActivity.this); form.setOrientation(LinearLayout.VERTICAL); form.setPadding(dp(18), dp(10), dp(18), dp(12));
@@ -2658,6 +2693,11 @@ public class FreezeBoardActivity extends ThemedActivity {
             timeRows = new LinearLayout(FreezeBoardActivity.this); timeRows.setOrientation(LinearLayout.VERTICAL); form.addView(timeRows); refreshTimes();
             TextView add = text(T.s("＋ 添加一段冻结时间"), 14, look.accent()); add.setPadding(0,dp(15),0,dp(15));
             add.setOnClickListener(v -> pickTime(-1)); form.addView(add);
+            TextView appLabel = text(T.s("应用"), 14, Ui.L_TEXT); appLabel.setPadding(0,dp(18),0,dp(4)); form.addView(appLabel);
+            selectedApps = text("", 12, Ui.L_TEXT2); form.addView(selectedApps);
+            TextView chooseApps = text(T.s("选择应用"), 14, look.accent()); chooseApps.setPadding(0,dp(10),0,dp(10));
+            chooseApps.setOnClickListener(v -> { slotEditor = this; chooseSlotApps(members); }); form.addView(chooseApps);
+            describeMembers();
             TextView help = text(T.s("选中的时段内禁止使用；开始与结束相同表示全天冻结。"), 12, Ui.L_TEXT2); form.addView(help);
             validation = text("",12,look.accent()); form.addView(validation); validateSchedule();
             ScrollView wrap = new ScrollView(FreezeBoardActivity.this); wrap.addView(form);
@@ -2670,16 +2710,30 @@ public class FreezeBoardActivity extends ThemedActivity {
                     Rule rule = legacy != null && !changed ? legacy : new Rule(days, windows.toArray(new int[0][]), true, true);
                     List<FreezeSlotStore.Slot> current = FreezeSlotStore.all(FreezeBoardActivity.this);
                     for (FreezeSlotStore.Slot slot : current) if ((old == null || !old.id.equals(slot.id)) && FreezeSlotStore.scheduleKey(rule).equals(FreezeSlotStore.scheduleKey(slot.rule))) {
-                        toast(T.s("已有相同冻结时段，直接把应用拖进去即可")); return;
+                        toast(T.s("已有相同冻结时段，直接在那个时段里选择应用即可")); return;
                     }
-                    List<String> members = old == null ? new ArrayList<>() : FreezeSlotStore.members(old, RuleStore.all(FreezeBoardActivity.this));
-                    for (String pkg : members) if (lockedForMove(pkg)) {
+                    Map<String, Rule> existing = RuleStore.all(FreezeBoardActivity.this);
+                    Set<String> before = old == null ? new LinkedHashSet<>() : new LinkedHashSet<>(FreezeSlotStore.members(old, existing));
+                    if (old != null && !FreezeSlotStore.scheduleKey(rule).equals(FreezeSlotStore.scheduleKey(old.rule)) && !before.isEmpty() && !windowOpen()) {
                         toast(T.f("修改含应用的时段要等调整时段 %s",TimeWindow.label(FreezeBoardActivity.this))); return;
+                    }
+                    Set<String> removed = new LinkedHashSet<>(before); removed.removeAll(members);
+                    for (String pkg : removed) if (lockedForMove(pkg)) {
+                        toast(T.f("移出冻结时段要等调整时段 %s",TimeWindow.label(FreezeBoardActivity.this))); return;
+                    }
+                    for (String pkg : members) if (!before.contains(pkg)) {
+                        Rule assigned = existing.get(pkg);
+                        if (assigned != null && !FreezeSlotStore.unassigned(assigned) && lockedForMove(pkg)) {
+                            toast(T.f("从其他时段移入要等调整时段 %s",TimeWindow.label(FreezeBoardActivity.this))); return;
+                        }
                     }
                     if (old == null) current.add(new FreezeSlotStore.Slot(java.util.UUID.randomUUID().toString(), rule));
                     else for (FreezeSlotStore.Slot slot : current) if (slot.id.equals(old.id)) slot.rule = rule;
+                    for (String pkg : removed) RuleStore.put(FreezeBoardActivity.this, pkg, FreezeSlotStore.withoutSchedule());
                     for (String pkg : members) RuleStore.put(FreezeBoardActivity.this, pkg, rule);
-                    FreezeSlotStore.save(FreezeBoardActivity.this, current); dialog.dismiss(); rebuild(); applyRules();
+                    FreezeSlotStore.save(FreezeBoardActivity.this, current);
+                    toast(T.f("已保存冻结时段 · %d 个应用", members.size()));
+                    dialog.dismiss(); rebuild(); applyRules();
                 });
                 dialog.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener(v -> {
                     if (old == null) return;
@@ -2688,7 +2742,27 @@ public class FreezeBoardActivity extends ThemedActivity {
                     for (int i = current.size()-1; i >= 0; i--) if (old.id.equals(current.get(i).id)) current.remove(i);
                     FreezeSlotStore.save(FreezeBoardActivity.this, current); dialog.dismiss(); rebuild();
                 });
-            }); dialog.show();
+            });
+            dialog.setOnDismissListener(d -> { if (slotEditor == this) slotEditor = null; });
+            dialog.show();
+        }
+        void setMembers(List<String> picked) {
+            members.clear();
+            members.addAll(picked);
+            describeMembers();
+        }
+        private void describeMembers() {
+            if (selectedApps == null) return;
+            if (members.isEmpty()) {
+                selectedApps.setText(T.s("尚未选择应用；可以稍后从应用库拖入"));
+                return;
+            }
+            StringBuilder names = new StringBuilder();
+            for (String pkg : members) {
+                if (names.length() > 0) names.append(T.s("、"));
+                names.append(appLabel(pkg));
+            }
+            selectedApps.setText(T.f("已选 %d 个应用\n%s", members.size(), names.toString()));
         }
         void refreshTimes() {
             validateSchedule();

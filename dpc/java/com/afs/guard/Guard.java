@@ -525,6 +525,15 @@ public final class Guard {
                 ? enforcedRules(ctx)
                 : java.util.Collections.<String,Rule>emptyMap();
         Calendar now = GuardClock.now(ctx);
+        // 一次性赦免到点就清掉：既让界面回到「未开启」，也避免任何路径继续
+        // 拿旧窗口做豁免。清除本身是运行时过期，不是外部调整。
+        try {
+            if (TemporaryPardon.expireIfDue(ctx, now.getTimeInMillis())) {
+                Log.i(TAG, "temporary pardon expired and was reset");
+            }
+        } catch (RuntimeException error) {
+            Log.w(TAG, "pardon expiry: " + error.getClass().getSimpleName());
+        }
         // 学习闸门：整轮判一次。true = 今天目标没打完且此刻在延长区间里
         boolean gateHold = masterOn && StudyGate.holding(ctx, now);
         java.util.Set<String> keys = RuleStore.keyApps(ctx);
@@ -566,16 +575,20 @@ public final class Guard {
         // 系统就会弹出「已被工作政策禁用」。这里直接按设备策略反查并全量释放。
         if (!masterOn) releaseAllManaged(ctx, d, a);
 
-        // 被移出列表的必须先解冻，否则它会永远停在被冻结的状态
-        for (String p : RuleStore.applied(ctx)) {
-            if (!rules.containsKey(p)) {
-                try {
-                    String[] failed = setSuspended(d, a, new String[] { p }, false);
-                    hide(d, a, p, false);   // 用隐藏顶过冻结的，移出列表时必须恢复显示
-                    setUninstall(d, a, p, false);
-                    if (failed != null && failed.length > 0 || d.isApplicationHidden(a,p)) failure = p + " · 移出后未完整解冻";
-                } catch (Throwable error) {
-                    failure = p + " · 移出解冻失败 · " + error.getClass().getSimpleName();
+        // 被移出列表的必须先解冻，否则它会永远停在被冻结的状态。
+        // 总开关关闭时 releaseAllManaged 已经统一释放过；这里不能再来一轮无差别
+        // setApplicationHidden(false)，否则 OPPO 会把前台商店/桌面包状态刷新掉。
+        if (masterOn) {
+            for (String p : RuleStore.applied(ctx)) {
+                if (!rules.containsKey(p)) {
+                    try {
+                        String[] failed = setSuspended(d, a, new String[] { p }, false);
+                        hide(d, a, p, false);   // 用隐藏顶过冻结的，移出列表时必须恢复显示
+                        setUninstall(d, a, p, false);
+                        if (failed != null && failed.length > 0 || d.isApplicationHidden(a,p)) failure = p + " · 移出后未完整解冻";
+                    } catch (Throwable error) {
+                        failure = p + " · 移出解冻失败 · " + error.getClass().getSimpleName();
+                    }
                 }
             }
         }
@@ -724,8 +737,15 @@ public final class Guard {
         }
         for (String pkg : packages) {
             try {
-                setSuspended(d, a, new String[] { pkg }, false);
-                hide(d, a, pkg, false);
+                boolean suspended = false;
+                boolean hidden = false;
+                try { suspended = d.isPackageSuspended(a, pkg); } catch (Throwable ignored) { }
+                try { hidden = d.isApplicationHidden(a, pkg); } catch (Throwable ignored) { }
+                // 只处理真的还挂着的包。无差别重复解冻/取消隐藏会让 OPPO 刷新包状态，
+                // 前台 Google Play 商店会被顶回桌面（用户看到的“商店跳到桌面”）。
+                if (!suspended && !hidden) continue;
+                if (suspended) setSuspended(d, a, new String[] { pkg }, false);
+                if (hidden) hide(d, a, pkg, false);
             } catch (Throwable error) {
                 Log.w(TAG, "release " + pkg + " failed: " + error.getClass().getSimpleName());
             }

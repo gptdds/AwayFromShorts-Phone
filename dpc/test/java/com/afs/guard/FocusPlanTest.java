@@ -40,6 +40,22 @@ public final class FocusPlanTest {
         eq(FocusPlan.FOCUS, FocusPlan.nextPhase(FocusPlan.BREAK), "break to focus");
         eq("专注", FocusPlan.phaseName(FocusPlan.FOCUS), "focus name");
         eq("休息", FocusPlan.phaseName(FocusPlan.BREAK), "break name");
+        eq(true, FocusPlan.shouldResume(FocusPlan.FOCUS, true, false, 120000L, 100000L),
+                "active focus resumes");
+        eq(false, FocusPlan.shouldResume(FocusPlan.BREAK, true, false, 120000L, 100000L),
+                "break does not resume");
+        eq(false, FocusPlan.shouldResume(FocusPlan.FOCUS, true, true, 120000L, 100000L),
+                "parked focus does not resume");
+        eq(false, FocusPlan.shouldResume(FocusPlan.FOCUS, false, false, 120000L, 100000L),
+                "stopped focus does not resume");
+        eq(false, FocusPlan.shouldResume(FocusPlan.FOCUS, true, false, 90000L, 100000L),
+                "expired focus does not resume");
+
+        // 简易模式只有计时，永不锁机；只有专注模式的专注阶段锁机
+        eq(false, FocusPlan.shouldLock(FocusPlan.MODE_SIMPLE, FocusPlan.FOCUS), "simple mode never locks");
+        eq(false, FocusPlan.shouldLock(FocusPlan.MODE_SIMPLE, FocusPlan.BREAK), "simple break never locks");
+        eq(true, FocusPlan.shouldLock(FocusPlan.MODE_FOCUS, FocusPlan.FOCUS), "focus mode locks focus phase");
+        eq(false, FocusPlan.shouldLock(FocusPlan.MODE_FOCUS, FocusPlan.BREAK), "focus mode does not lock break");
 
         // 阶段时长，越界退回默认
         eq(25 * 60000L, FocusPlan.phaseMillis(FocusPlan.FOCUS, 25, 5), "focus millis");

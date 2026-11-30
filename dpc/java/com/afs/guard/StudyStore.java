@@ -170,6 +170,7 @@ public final class StudyStore {
 
     /** 未归档的目标（界面和闸门用的就是这一份）。 */
     public static List<G> goals(Context c) {
+        ensureDownDefault(c);
         List<G> out = new ArrayList<>();
         JSONArray arr = load(c).optJSONArray("goals");
         for (int i = 0; arr != null && i < arr.length(); i++) {
@@ -185,7 +186,16 @@ public final class StudyStore {
         return out;
     }
 
-    /** JSON → 目标。旧数据没有 downTaboo 字段，按默认关闭处理。 */
+    /**
+     * Goals affect enforcement (including the down-swipe taboo switch), so they
+     * belong in the protected-config fingerprint. Check-in records stay out.
+     */
+    static String protectedGoals(Context c) {
+        JSONArray goals = load(c).optJSONArray("goals");
+        return goals == null ? "[]" : goals.toString();
+    }
+
+    /** JSON → 目标。旧数据没有 downTaboo 字段，按默认开启处理。 */
     static G goalFrom(JSONObject o) {
         G g = new G();
         g.id = o.optString("id", "");
@@ -197,8 +207,39 @@ public final class StudyStore {
         g.hitAtImport = o.optBoolean("hitAtImport", false);
         g.importDate = o.optString("importDate", "");
         g.archived = o.optBoolean("archived", false);
-        g.downTaboo = o.optBoolean("downTaboo", false);
+        g.downTaboo = o.optBoolean("downTaboo", true);
         return g;
+    }
+
+    /**
+     * 一次性迁移：目标卡下滑默认按禁忌卡认领。
+     *
+     * <p>以前默认关闭，现在改成默认开启；已经显式存成 false 的旧目标也一并打开，
+     * 这样升级后不需要逐张卡手动勾选。标志先落盘，避免在记账路径里重入。</p>
+     */
+    private static void ensureDownDefault(Context c) {
+        if (c == null) return;
+        android.content.SharedPreferences sp = c.getSharedPreferences(DOWN_SP, 0);
+        if (sp.getBoolean("default_down_v1", false)) return;
+        if (!sp.edit().putBoolean("default_down_v1", true).commit()) return;
+        JSONObject data = load(c);
+        JSONArray arr = data == null ? null : data.optJSONArray("goals");
+        if (arr == null) return;
+        boolean changed = false;
+        try {
+            for (int i = 0; i < arr.length(); i++) {
+                JSONObject o = arr.optJSONObject(i);
+                if (o == null || o.optBoolean("downTaboo", false)) continue;
+                o.put("downTaboo", true);
+                changed = true;
+            }
+        } catch (org.json.JSONException error) {
+            return;
+        }
+        if (!changed) return;
+        String before = ExternalAdjustment.snapshot(c);
+        save(c, data);
+        ExternalAdjustment.recordIfChanged(c, before, T.s("AI/外部：目标默认下滑"));
     }
 
     public static boolean hasGoals(Context c) {

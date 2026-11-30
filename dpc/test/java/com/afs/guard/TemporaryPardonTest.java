@@ -1,6 +1,9 @@
 package com.afs.guard;
 
 import java.util.Calendar;
+import java.util.Arrays;
+import java.util.LinkedHashSet;
+import java.util.Set;
 
 public final class TemporaryPardonTest {
     private static int checks;
@@ -22,6 +25,10 @@ public final class TemporaryPardonTest {
         long tuesday0100 = at(2026, Calendar.JANUARY, 6, 1, 0);
         TemporaryPardon.Window range =
                 new TemporaryPardon.Window("com.example.app", monday2300, tuesday0100);
+        Set<String> twoApps = new LinkedHashSet<>(
+                Arrays.asList("com.example.one", "com.example.two"));
+        TemporaryPardon.Window multi =
+                new TemporaryPardon.Window(twoApps, monday2300, tuesday0100);
 
         check(!TemporaryPardon.active(range, monday2300 - 1),
                 "one minute before start is inactive");
@@ -31,6 +38,14 @@ public final class TemporaryPardonTest {
                 "last minute is active");
         check(!TemporaryPardon.active(range, tuesday0100),
                 "end minute is inactive");
+        check(TemporaryPardon.covers(multi, "com.example.one"),
+                "multi-app pardon covers the first app");
+        check(TemporaryPardon.covers(multi, "com.example.two"),
+                "multi-app pardon covers the second app");
+        check(!TemporaryPardon.covers(multi, "com.example.three"),
+                "multi-app pardon does not cover another app");
+        check(TemporaryPardon.active(multi, monday2300),
+                "multi-app pardon shares the same time range");
         check(TemporaryPardon.nextBoundaryOf(range, monday2300 - 1) == monday2300,
                 "next boundary is the start");
         check(TemporaryPardon.nextBoundaryOf(range, monday2300 + 60_000L) == tuesday0100,
@@ -39,6 +54,29 @@ public final class TemporaryPardonTest {
                 "expired range has no boundary");
         check(TemporaryPardon.nextBoundaryOf(null, monday2300) == Long.MAX_VALUE,
                 "missing range has no boundary");
+        check(!TemporaryPardon.expired(range, monday2300),
+                "range is not expired at its start");
+        check(!TemporaryPardon.expired(range, tuesday0100 - 1),
+                "range is not expired on its last minute");
+        check(TemporaryPardon.expired(range, tuesday0100),
+                "range expires at its end");
+        check(TemporaryPardon.expired(range, tuesday0100 + 3_600_000L),
+                "range stays expired afterwards");
+        check(!TemporaryPardon.expired(null, tuesday0100),
+                "missing range is never reported as expired");
+
+        check(TemporaryPardon.editable(false, true, false),
+                "master off still allows a pardon preset");
+        check(TemporaryPardon.editable(false, false, true),
+                "master off allows a pardon preset during install grace");
+        check(TemporaryPardon.editable(false, false, false),
+                "master off allows a pardon preset outside the adjustment window");
+        check(!TemporaryPardon.editable(true, false, false),
+                "outside the adjustment window blocks pardon edits");
+        check(TemporaryPardon.editable(true, true, false),
+                "adjustment window allows pardon edits");
+        check(TemporaryPardon.editable(true, false, true),
+                "install grace still allows initial pardon edits");
 
         String cross = TemporaryPardon.rangeText(monday2300, tuesday0100);
         check(cross.contains("1月5日 23:00") && cross.contains("次日 01:00"),

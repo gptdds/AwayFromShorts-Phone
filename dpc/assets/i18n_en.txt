@@ -482,6 +482,21 @@ yyyy年M月d日	MMM d, yyyy
 专注中，不能重置	Focusing — can't reset
 专注时长	Focus length
 专注期间手机会被锁在本页：返回键、Home、暂停都关掉了，时间不走完出不去。	While focusing the phone is locked to this page: back, Home and pause are all disabled until the timer ends.
+专注中可用	Available while focusing
+专注中可用 · %d 个	Available while focusing · %d
+未设置 · 调整时段内选择	Not set · choose during the adjustment window
+锁定期间可打开；返回键回到番茄钟	Can be opened while locked; Back returns to the timer
+专注重要应用只能在调整时段 %s 内修改	Important focus apps can only be changed during the adjustment window %s
+专注中允许打开的应用	Apps allowed while focusing
+这些应用可在专注锁定期间打开；返回键回到番茄钟。只能在调整时段 %s 内修改。	These apps can be opened while focus lock is active; Back returns to the timer. They can only be changed during the adjustment window %s.
+%s 未安装或没有桌面入口	%s is not installed or has no launcher entry
+未能打开 %s	Could not open %s
+你设置的 %d 个专注重要应用仍可打开，返回键回到计时页。	Your %d important focus apps can still be opened; Back returns to the timer.
+已锁定 · 重要应用仍可打开	Locked · important apps remain available
+专注期间锁定在本页，但设置的 %d 个重要应用仍可打开；返回键回到计时页。	The phone stays locked to this page while focusing, but the %d important apps you set can still be opened; Back returns to the timer.
+已保存专注重要应用 · %d 个	Saved important focus apps · %d
+专注重要应用未能保存	Could not save important focus apps
+选择	Choose
 专注进行中，不能暂停或退出	Focus is running — no pausing, no exit
 专注进行中，时间不走完出不去	Focus is running; you cannot leave until the timer ends
 两种用法：不开代理的人什么都不用做 —— 本 App 用系统 VPN 断网；常开代理的人，断网交给代理做 —— 点上面「复制代理拦截规则」，把内容放进代理 App 的覆写/配置 rules:（MATCH 之前），代理照常用、这些应用没网。	Two ways to use this: no proxy — do nothing, this app cuts the network with the system VPN. Proxy always on — hand blocking to the proxy: tap “Copy proxy rules” above, paste into the proxy app's override / config rules: (before MATCH), and the proxy keeps working while these apps lose their network.
@@ -2094,6 +2109,14 @@ yyyy年M月d日	MMM d, yyyy
 留存曲线 · 距离越久还记得吗	Retention curve · does it stick
 番茄钟	Pomodoro
 番茄钟 · 正念 · 倒计时	Pomodoro · mindful
+简易模式	Simple mode
+专注模式	Focus mode
+开始计时	Start timer
+先暂停再切换模式	Pause before switching modes
+计时已恢复	Timer resumed
+计时中 · 简易模式不锁机	Timing · simple mode does not lock the phone
+简易模式只计时，不锁定手机；可以暂停、退出，离开页面也会继续计时。	Simple mode only times; it does not lock the phone. Pause or leave freely; timing continues in the background.
+ 分钟一轮，只计时	 min a round, timer only
 百日记	Hundred days
 监控哪些应用	Apps to watch
 目录须为不含 .. 的相对路径	The directory must be a relative path without ..
@@ -2762,6 +2785,10 @@ yyyy年M月d日	MMM d, yyyy
 额度已更新	Quota updated
 额度已用尽	Quota used up
 额度未能保存	The quota could not be saved
+今天按星期暂停 · 用量继续记录	Paused today by weekday; usage keeps recording
+星期冻结 · 今天整天冻结	Weekday freeze; frozen all day today
+或集互斥 · 超过 5 分钟，另一格已冻结	OR-set exclusion; after 5 minutes the other cell is frozen
+跨设备额度已用尽	Shared quota used up
 额度的更多操作	More quota actions
 额度迁移未能保存	The quota migration could not be saved
 额度迁移未能保存备份	Failed to save the quota migration backup
@@ -3183,3 +3210,78 @@ yyyy年M月d日	MMM d, yyyy
 ↑ 打卡   ↓ 按禁忌认领	↑ check in   ↓ taboo claim
 目标下滑：	Goal swipe down: 
 下滑「%s」· %s	Swipe down “%s” · %s
+照片	Photos
+还没有照片	No photos yet
+照片已按 30 天清理	This photo was deleted after 30 days
+照片文件无效，拍摄可能没有保存成功	This photo file is invalid; the capture probably did not save
+照片只保留最近 30 天	Photos are kept for the last 30 days only
+M月d日 HH:mm	MMM d, HH:mm
+外部关闭总开关	External master switch off
+AI 调整次数未能保存	Could not save the AI adjustment count.
+今天通过 AI/外部通道调整了 %d 次；累计 %d 次。\n统计范围：冻结规则、时间限额、调整时段、断网、临时赦免、禁忌卡、学习联动、锁机、关键词、页面规则、屏幕上限等所有受保护配置。\n只有配置实际发生变化才计数；升级、安装、预览和只读操作不计。每次变化都会按当前禁忌卡惩罚设置延长冻结并扣减时间限额。\n最近一次：%s%s	Today %d AI/external adjustment(s); %d total.\nCovered: freeze rules, time limits, adjustment window, network blocking, temporary pardon, taboo cards, learning links, lock, keywords, page rules, screen limit and all other protected settings.\nOnly real configuration changes count; upgrades, installs, previews and read-only actions do not. Each change extends the freeze and reduces the time limit using the current taboo penalty settings.\nLast: %s%s
+未开启 · 总开关关闭，可提前预设	Off · master switch off; you can preset it now
+总开关关闭 · 已预设 %s · %s	Master switch off · preset %s · %s
+总开关关闭，可提前预设；开启总开关后生效	The master switch is off. You can preset it now; it takes effect after you turn the master switch on.
+总开关关闭，保存后开启总开关生效；学习联动、断网、罚时和钥匙门槛仍然生效。	The master switch is off. The preset takes effect after you turn it on; learning links, network blocking, penalties and key gates still apply.
+%s 已预设临时赦免 · %s（开启总开关后生效）	%s has a preset temporary pardon · %s (effective after the master switch is on)
+
+临时赦免开始日期	Pardon start date
+临时赦免结束日期	Pardon end date
+临时赦免只能在调整时段 %s 内修改	Temporary pardons can only be changed inside the adjustment window %s
+当前不在调整时段 %s，这里只能查看已保存的赦免；修改要等到调整时段。	Outside the adjustment window %s. You can only view the saved pardon here; edits wait for the adjustment window.
+开始时间不能早于现在	Start time cannot be earlier than now
+结束时间必须晚于开始时间	End time must be later than the start time
+
+番茄钟使用统计	Pomodoro usage
+今日专注	Focus today
+表盘一圈 = 12 小时专注	One dial revolution = 12 focus hours
+本年	This year
+最近 7 天	Last 7 days
+峰值 %s · %s	Peak %s · %s
+还没有专注记录，完成一轮番茄钟后再来看	No focus sessions yet. Finish a pomodoro first.
+接下来 %d 分钟会锁定在本页；返回、Home、暂停和关机菜单都会关闭，倒计时结束才解锁。	For the next %d minutes the phone will be locked to this page. Back, Home, pause and the power menu will be disabled until the timer ends.
+专注会话已恢复，继续锁定到计时结束	Focus session resumed; locking continues until the timer ends.
+统计读取失败：%s	Could not read statistics: %s
+只统计专注阶段，不含休息时间；数据来自本机每日统计	Focus time only; breaks are excluded. Data comes from local daily statistics.
+
+AI 调整协议	AI adjustment protocol
+查看内置协议文本	View the bundled protocol
+查看协议	View protocol
+只显示还能设使用限额的应用	Only apps that can still get a quota
+只显示还没放进冻结时段的应用	Only apps not yet placed in a freeze window
+应用库 · 时间限额	App tray · Quota
+应用库 · 冻结时段	App tray · Freeze windows
+选择冻结应用	Select freeze apps
+选中的应用共用这一段冻结时间；也可以继续从应用库拖入	Selected apps share this freeze window; you can also keep dragging apps in from the tray
+尚未选择应用；可以稍后从应用库拖入	No apps selected; you can drag them in from the tray later
+已选 %d 个应用\n%s	%d selected\n%s
+已保存冻结时段 · %d 个应用	Freeze window saved · %d apps
+已有相同冻结时段，直接在那个时段里选择应用即可	That freeze window already exists; select apps there
+从其他时段移入要等调整时段 %s	Moving in from another window waits for the adjustment window %s
+强制模式已开启 · 关闭请到设置	Forced mode is on · turn it off in Settings
+进入强制模式	Enter forced mode
+强制模式已开启，关闭请到设置里的调整时段操作	Forced mode is on; turn it off in Settings during the adjustment window
+强制模式就是手机总开关。开启后，冻结、使用限额、学习联动、断网、页面拦截、锁机和亮屏灰度规则会立即执行；调整时段会恢复为可编辑的默认值。关闭仍需在调整时段内到设置里操作。	Forced mode is the phone master switch. Turning it on immediately enforces freeze, usage quota, study linkage, network, page blocking, lock and grayscale rules; the adjustment window returns to an editable default. Turning it off still requires the adjustment window in Settings.
+强制模式未能开启	Could not enable forced mode
+进入	Enter
+本周 %d 次 · 今日 %d 次	%d this week · %d today
+本周通过 AI/外部通道调整了 %d 次（今日 %d 次）；每周日 00:00 清零重新累计。\n统计范围：冻结规则、时间限额、调整时段、断网、临时赦免、禁忌卡、学习联动、锁机、关键词、页面规则、屏幕上限等所有受保护配置。\n只有配置实际发生变化才计数；升级、安装、预览和只读操作不计。每次变化都会按当前禁忌卡惩罚设置延长冻结并扣减时间限额。\n最近一次：%s%s	%d AI/external adjustment(s) this week (%d today); the count resets every Sunday at 00:00.\nCovered: freeze rules, time limits, adjustment window, network blocking, temporary pardon, taboo cards, learning links, lock, keywords, page rules, screen limit and all other protected settings.\nOnly real configuration changes count; upgrades, installs, previews and read-only actions do not. Each change extends the freeze and reduces the time limit using the current taboo penalty settings.\nLast: %s%s
+已开启 · %s 自动关闭	On · auto-off at %s
+已关闭 · %s 再次自动关闭	Off · closes again at %s
+开启总开关	Turn on master switch
+开启后会立即恢复冻结、使用限额、学习联动、断网、页面拦截、锁机和亮屏灰度。确定开启？	Turning it on immediately restores freeze, usage quota, study linkage, network blocking, page blocking, lock and grayscale. Turn it on?
+开启	Turn on
+相机里没有拿到照片	No photo was returned by the camera.
+可以重拍，或从相册选一张照片。	Retake it, or pick a photo from the gallery.
+重拍	Retake
+从相册选	Pick from gallery
+选择照片	Choose a photo
+没有可用的相册，无法选择照片	No gallery app is available, so a photo cannot be chosen.
+没有选到照片，未领取热爱券	No photo was selected, so no love ticket was earned.
+拍照保护	Camera protection
+正在领取热爱卡	Earning a love ticket
+拍完自动结束	Ends automatically after the photo
+已解冻所有应用的时段与使用限额 %d 分钟，总开关已自动开启	Froze-zone and usage limits unlocked for all apps for %d minutes; the master switch was turned on automatically.
+已关闭 · %s 自动开启	Off · turns on automatically at %s
+关闭后会立即解除应用冻结、使用限额、学习联动、断网、页面拦截、锁机和亮屏灰度；调整时段会清零。全部规则与名单都会保留，15 分钟后自动重新开启。	Turning it off lifts app freezes, usage limits, study linkage, network and page blocking, lock and grayscale immediately; the adjustment window is cleared. All rules and lists are kept, and the switch turns back on automatically after 15 minutes.
+总开关已关闭，调整时段已清零；规则和名单已保留，15 分钟后自动重新开启	Master switch off, adjustment window cleared; rules and lists kept, and it turns back on automatically after 15 minutes

@@ -2,6 +2,8 @@ package com.afs.guard;
 
 import android.app.AlertDialog;
 import android.content.Intent;
+import android.graphics.Bitmap;
+import android.graphics.BitmapFactory;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
@@ -149,6 +151,18 @@ public class CardManagementActivity extends ThemedActivity {
         JSONObject c=id==null?null:CardStore.snapshot(this).find(id);LinearLayout box=new LinearLayout(this);box.setOrientation(LinearLayout.VERTICAL);box.setPadding(ui.dp(24),0,ui.dp(24),0);
         EditText title=new EditText(this);title.setHint(T.s("热爱名称"));title.setText(c==null?"":c.optString("title"));box.addView(title);
         EditText minutes=new EditText(this);minutes.setInputType(2);minutes.setHint(T.s("每张券解冻分钟数 1–60"));minutes.setText(""+(c==null?60:c.optInt("minutes",60)));box.addView(minutes);
+        if(id!=null){
+            int shots=lovePhotos(id).size();
+            TextView photos=new TextView(this);
+            photos.setText(T.s("照片")+(shots>0?" · "+shots+T.s(" 张"):"")+"  ›");
+            photos.setTextSize(16);photos.setTextColor(ui.accent());
+            photos.setPadding(0,ui.dp(14),0,ui.dp(2));
+            final String savedTitle=c==null?"":c.optString("title");
+            photos.setOnClickListener(v->{String name=title.getText().toString().trim();
+                try{showLovePhotos(id,name.isEmpty()?savedTitle:name);}catch(RuntimeException e){toast(e.getMessage());}});
+            box.addView(photos);
+            TextView hint=ui.sub(T.s("照片只保留最近 30 天"));hint.setTextSize(12);box.addView(hint);
+        }
         AlertDialog.Builder builder=ThemeStore.dialog(this).setTitle(id==null?T.s("创建热爱卡"):T.s("编辑热爱卡")).setView(box).setPositiveButton(T.s("保存"),null).setNegativeButton(T.s("取消"),null);
         if(id!=null)builder.setNeutralButton(T.s("移入回收站"),(d,w)->ThemeStore.dialog(this).setTitle(T.s("移入回收站？")).setMessage(T.s("已攒的券会保留。")).setNegativeButton(T.s("取消"),null).setPositiveButton(T.s("移入"),(a,b)->{CardStore.archive(this,id,true);render();}).show());
         final String cardId=id;
@@ -157,6 +171,90 @@ public class CardManagementActivity extends ThemedActivity {
             try{CardStore.saveLove(this,cardId,title.getText().toString(),value);dialog.dismiss();render();}catch(RuntimeException e){toast(e.getMessage());}
         }));dialog.show();
     }
+
+    /** 这张热爱卡还在本机的照片（30 天清理后自然消失），新的在前。 */
+    private List<String> lovePhotos(String cardId){
+        List<String> out=new ArrayList<>();
+        CardData data=CardStore.snapshot(this);
+        JSONArray earned=data.earned();
+        for(int i=earned.length()-1;i>=0;i--){
+            JSONObject e=earned.optJSONObject(i);
+            if(e==null||!cardId.equals(e.optString("card")))continue;
+            String path=e.optString("photo","");
+            if(!path.isEmpty()&&LovePhotoProvider.decodable(new java.io.File(path)))out.add(path);
+        }
+        return out;
+    }
+
+    /** 热爱卡里的照片入口：一张直接看大图，多张先列时间。 */
+    private void showLovePhotos(String cardId,String cardTitle){
+        List<String> paths=new ArrayList<>(),labels=new ArrayList<>();
+        CardData data=CardStore.snapshot(this);
+        JSONArray earned=data.earned();
+        for(int i=earned.length()-1;i>=0;i--){
+            JSONObject e=earned.optJSONObject(i);
+            if(e==null||!cardId.equals(e.optString("card")))continue;
+            String path=e.optString("photo","");
+            if(path.isEmpty()||!LovePhotoProvider.decodable(new java.io.File(path)))continue;
+            long at=e.optLong("photoAt",e.optLong("at",0L));
+            String when=at>0?new SimpleDateFormat(T.s("M月d日 HH:mm"),T.locale()).format(new Date(at)):e.optString("day");
+            paths.add(path);labels.add(when+(e.optBoolean("used")?T.s(" · 已使用"):""));
+        }
+        if(paths.isEmpty()){toast(T.s("还没有照片"));return;}
+        if(paths.size()==1){showLovePhoto(paths.get(0),labels.get(0));return;}
+        ThemeStore.dialog(this).setTitle(T.s("照片")+" · "+cardTitle)
+            .setItems(labels.toArray(new String[0]),(d,w)->showLovePhoto(paths.get(w),labels.get(w)))
+            .setNegativeButton(T.s("关闭"),null).show();
+    }
+
+    private void showLovePhoto(String path,String label){
+        java.io.File file=new java.io.File(path);
+        if(!file.isFile()){toast(T.s("照片已按 30 天清理"));return;}
+        Bitmap bitmap=decodeLovePhoto(path);
+        if(bitmap==null){toast(T.s("照片文件无效，拍摄可能没有保存成功"));return;}
+        ImageView view=new ImageView(this);
+        view.setImageBitmap(bitmap);
+        view.setScaleType(ImageView.ScaleType.FIT_CENTER);
+        view.setBackgroundColor(0xFF000000);
+        FrameLayout holder=new FrameLayout(this);
+        holder.setBackgroundColor(0xFF000000);
+        int height=(int)(getResources().getDisplayMetrics().heightPixels*0.62f);
+        holder.addView(view,new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,height));
+        ThemeStore.dialog(this).setTitle(label).setView(holder)
+            .setPositiveButton(T.s("关闭"),null).show();
+    }
+
+    private Bitmap decodeLovePhoto(String path){
+        try{
+            BitmapFactory.Options bounds=new BitmapFactory.Options();
+            bounds.inJustDecodeBounds=true;
+            BitmapFactory.decodeFile(path,bounds);
+            if(bounds.outWidth<=0){
+                android.util.Log.w(Guard.TAG,"love photo invalid: bytes="+new java.io.File(path).length()
+                        +" mime="+bounds.outMimeType);
+                byte[] head=new byte[8];
+                java.io.FileInputStream in=new java.io.FileInputStream(path);
+                int n;
+                try{n=in.read(head);}finally{in.close();}
+                StringBuilder hex=new StringBuilder();
+                for(int i=0;i<Math.max(0,n);i++)hex.append(String.format("%02X",head[i]));
+                android.util.Log.w(Guard.TAG,"love photo head="+hex+" raw="
+                        +new String(head,0,Math.max(0,n),"ISO-8859-1").replaceAll("[^\\x20-\\x7E]","."));
+            }
+            int max=Math.max(getResources().getDisplayMetrics().widthPixels,
+                    (int)(getResources().getDisplayMetrics().heightPixels*0.62f));
+            int sample=1;
+            while((bounds.outWidth>0&&bounds.outWidth/sample>max)
+                    ||(bounds.outHeight>0&&bounds.outHeight/sample>max))sample*=2;
+            BitmapFactory.Options opts=new BitmapFactory.Options();
+            opts.inSampleSize=sample;
+            return BitmapFactory.decodeFile(path,opts);
+        }catch(Throwable error){
+            android.util.Log.w(Guard.TAG,"love photo decode failed: "+error.getClass().getSimpleName());
+            return null;
+        }
+    }
+
     /** 用一张券：选一张有券的卡，扣一张并立刻让守卫重算时段与额度解冻；不检查学习目标。 */
     private void useTicket(){
         long nowMs=GuardClock.now(this).getTimeInMillis();CardData data=CardStore.snapshot(this);

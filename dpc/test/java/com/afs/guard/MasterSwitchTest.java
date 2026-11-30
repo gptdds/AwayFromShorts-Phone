@@ -19,6 +19,20 @@ public final class MasterSwitchTest {
         ok(MasterSwitch.allowed(false, false, false, false), "重复关闭是幂等的");
         ok(MasterSwitch.allowed(true, true, true, false), "调整时段内重复开启是幂等的");
         ok(MasterSwitch.allowed(false, true, true, false), "调整时段内可以从关打到开");
+        ok(MasterSwitch.autoOnDue(0L) == 15L * 60L * 1000L, "关闭后 15 分钟自动开启");
+        ok(MasterSwitch.autoOnDue(1_000L) == 901_000L, "自动开启按关闭时刻起算");
+        ok(MasterSwitch.autoOnAction(true, 0L, 0L) == MasterSwitch.AUTO_ON_CANCEL,
+                "总开关开启时清掉倒计时");
+        ok(MasterSwitch.autoOnAction(true, 123L, 0L) == MasterSwitch.AUTO_ON_CANCEL,
+                "开启时遗留的倒计时也要清掉");
+        ok(MasterSwitch.autoOnAction(false, 0L, 0L) == MasterSwitch.AUTO_ON_NONE,
+                "没有倒计时就不自动开启");
+        ok(MasterSwitch.autoOnAction(false, 100L, 50L) == MasterSwitch.AUTO_ON_WAIT,
+                "未到点继续等待");
+        ok(MasterSwitch.autoOnAction(false, 100L, 100L) == MasterSwitch.AUTO_ON_FIRE,
+                "到点自动开启");
+        ok(MasterSwitch.autoOnAction(false, 100L, 200L) == MasterSwitch.AUTO_ON_FIRE,
+                "错过的倒计时立即开启");
         System.out.println("Master switch: " + checks + " checks");
     }
 }

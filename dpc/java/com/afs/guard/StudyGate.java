@@ -947,22 +947,12 @@ public final class StudyGate {
      * 打卡页的卡组和首页的"打卡"按钮都读这一份，避免两处口径跑偏。
      */
     public static List<String> tabooItems(Context c) {
-        return tabooItems(c.getSharedPreferences(TABOO_SP, Context.MODE_PRIVATE)
-                .getString("items", "[]"));
+        return new ArrayList<String>(TabooStore.read(c).items);
     }
 
     /** 纯解析（离线可测）：items 的 JSONArray 文本 → 名称列表。 */
     public static List<String> tabooItems(String itemsJson) {
-        List<String> out = new ArrayList<String>();
-        try {
-            JSONArray a = new JSONArray(itemsJson);
-            for (int i = 0; i < a.length(); i++) {
-                String s = a.optString(i).trim();
-                if (!s.isEmpty()) out.add(s);
-            }
-        } catch (Throwable ignored) {
-        }
-        return out;
+        return TabooStore.items(itemsJson);
     }
 
     /**

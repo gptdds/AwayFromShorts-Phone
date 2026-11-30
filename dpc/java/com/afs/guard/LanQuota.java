@@ -12,6 +12,7 @@ import java.io.InputStream;
 import java.io.OutputStream;
 import java.net.HttpURLConnection;
 import java.net.URL;
+import java.util.Calendar;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
@@ -556,6 +557,12 @@ final class LanQuota {
         if (host.isEmpty() || token.isEmpty()) return;
         JSONObject body = new JSONObject();
         put(body, "pools", reports);
+        // 顺带把手机端所有每日限额格子上报一份（含未绑定的），电脑只读展示，
+        // 不在那边参与判断，也不参与共享池合并。
+        JSONArray cells = quotaCells(c);
+        if (cells.length() > 0) {
+            put(body, "cells", cells);
+        }
         // 同时带一份顶层旧字段：万一是旧电脑端，至少第一条绑定还能工作。
         if (reports.length() > 0) {
             JSONObject first = reports.optJSONObject(0);
@@ -569,6 +576,72 @@ final class LanQuota {
         }
         JSONObject o = call(host, port, token, body);
         apply(c, o);
+    }
+
+    /**
+     * 手机端全部额度格子：id、标题、上限分钟、已用秒数与组内应用明细。
+     * 电脑版据此显示“手机这一份”，不写回、不参与 PC 的额度计算。
+     */
+    private static JSONArray quotaCells(Context c) {
+        JSONArray out = new JSONArray();
+        try {
+            DailyQuotaData data = DailyQuotaStore.snapshot(c);
+            if (data == null || !data.enabled()) {
+                return out;
+            }
+            JSONArray groups = data.groups();
+            Calendar clock = GuardClock.now(c);
+            for (int i = 0; i < groups.length() && out.length() < 40; i++) {
+                JSONObject group = groups.optJSONObject(i);
+                if (group == null) {
+                    continue;
+                }
+                JSONObject cell = new JSONObject();
+                put(cell, "id", group.optString("id", ""));
+                put(cell, "title", group.optString("title", ""));
+                put(cell, "minutes", group.optInt("minutes", 0));
+                put(cell, "usedSeconds", Math.round(data.used(group) / 100.0) / 10.0);
+                String frozenReason = cellFreezeReason(c, data, group, clock);
+                put(cell, "frozen", !frozenReason.isEmpty());
+                put(cell, "frozenReason", frozenReason);
+                put(cell, "apps", appDetail(c, data, group));
+                out.put(cell);
+            }
+        } catch (Throwable ignored) {
+        }
+        return out;
+    }
+
+    /**
+     * 电脑端只按「已用满」推导冻结；按星期冻结、保护性冻结、或集互斥这些
+     * 非额度原因必须由手机主动上报，否则电脑的共享格子会继续计时。
+     */
+    private static String cellFreezeReason(Context c, DailyQuotaData data, JSONObject group, Calendar clock) {
+        try {
+            if (FreezeWeekdayPolicy.pausesQuota(c, clock)) {
+                return T.s("今天按星期暂停 · 用量继续记录");
+            }
+            if (!DailyQuotaStore.readable(c, data)) {
+                return T.s("用量暂不可读，保护性冻结");
+            }
+            if (DailyQuotaData.freezeToday(group, clock)) {
+                return T.s("星期冻结 · 今天整天冻结");
+            }
+            if (DailyQuotaData.hasOrGroup(group)
+                    && !data.groupExhausted(group)
+                    && data.orFrozenByOther(group, clock.getTimeInMillis())) {
+                return T.s("或集互斥 · 超过 5 分钟，另一格已冻结");
+            }
+            if (data.groupExhausted(group)) {
+                return T.s("额度已用尽");
+            }
+            String groupId = group.optString("id", "");
+            if (LanQuota.isShared(c, groupId) && LanQuota.exhausted(c, groupId)) {
+                return T.s("跨设备额度已用尽");
+            }
+        } catch (Throwable ignored) {
+        }
+        return "";
     }
 
     /** 设置页「测试连接」用：不写缓存，只把结果抛出来给界面显示。 */
@@ -624,6 +697,17 @@ final class LanQuota {
     }
 
     private static void apply(Context c, JSONObject o) {
+        // 局域网同步也是外部写入：额度分钟数、绑定或总开关发生变化时要计数并扣禁忌惩罚。
+        try {
+            ExternalAdjustment.around(c, T.s("局域网额度"), () -> applyNow(c, o));
+        } catch (RuntimeException error) {
+            throw error;
+        } catch (Exception error) {
+            throw new IllegalStateException(error);
+        }
+    }
+
+    private static void applyNow(Context c, JSONObject o) {
         long now = System.currentTimeMillis();
         JSONObject states = poolStates(c);
         JSONArray list = bindings(c);

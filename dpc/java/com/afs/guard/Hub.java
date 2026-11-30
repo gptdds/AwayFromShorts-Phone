@@ -214,7 +214,7 @@ public final class Hub {
 
     /**
      * phone 分节双向：只有本地变 = 推；只有 hub 变 = 拉应用；都变/首次 = 本地赢。
-     * phone 配置 = 黑名单规则 + 学习联动时段（这两样在手机上就是全部可配）。
+     * phone 配置 = 黑名单规则 + 学习联动时段 + 全部禁忌卡规则。
      */
     private static void syncConfig(Context c, SyncConfig.Session session) throws Exception {
         JSONObject local = new JSONObject();
@@ -222,6 +222,7 @@ public final class Hub {
         local.put("study", new JSONObject()
                 .put("start", StudyStore.spanStart(c))
                 .put("end", StudyStore.spanEnd(c)));
+        local.put("taboo", TabooStore.exportConfig(c));
         String localHash = sha256(local.toString());
         JSONObject localContract = CrossContract.info(c);
         String localContractHash = localContract.getString("contractHash");
@@ -247,17 +248,17 @@ public final class Hub {
             // 只有 hub 变了 → 拉回来应用
             JSONObject cfg = phone == null ? null : phone.optJSONObject("config");
             if (cfg != null) {
-                String externalBefore = ExternalAdjustment.snapshot(c);
                 JSONObject rules = cfg.optJSONObject("rules");
-                if (rules != null) {
-                    RuleStore.importRules(c, rules.toString());
-                }
                 JSONObject study = cfg.optJSONObject("study");
-                if (study != null) {
-                    StudyStore.setSpan(c, study.optString("start", "22:00"),
-                            study.optString("end", "23:00"));
-                }
-                ExternalAdjustment.recordIfChanged(c, externalBefore, T.s("云端配置"));
+                JSONObject taboo = cfg.optJSONObject("taboo");
+                ExternalAdjustment.around(c, T.s("云端配置"), () -> {
+                    if (rules != null) RuleStore.importRules(c, rules.toString());
+                    if (study != null) {
+                        StudyStore.setSpan(c, study.optString("start", "22:00"),
+                                study.optString("end", "23:00"));
+                    }
+                    if (taboo != null) TabooStore.importConfig(c, taboo);
+                });
                 StudyGate.invalidate(c);
                 try {
                     Guard.apply(c);
