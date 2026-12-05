@@ -337,7 +337,7 @@ public final class QuizData {
         put(p,"attempts",p.optInt("attempts")+1);put(p,"correct",p.optInt("correct")+(right?1:0));
         put(p,"wrong",!right);put(p,"rating",rating);put(db.optJSONObject("progress"),id,p);
         QuizReview.complete(this,id,wasNew,now);
-        String day=new SimpleDateFormat("yyyy-MM-dd",Locale.ROOT).format(new Date(now));
+        String day=MemoryData.date(now);
         JSONObject days=db.optJSONObject("days"),d=days.optJSONObject(day);if(d==null)d=new JSONObject();
         put(d,"attempts",d.optInt("attempts")+1);put(d,"correct",d.optInt("correct")+(right?1:0));put(days,day,d);
         put(s,"graded",true);put(s,"revealed",true);put(s,"correct",right);

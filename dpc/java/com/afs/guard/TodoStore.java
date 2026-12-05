@@ -7,6 +7,7 @@ import org.json.JSONArray;
 import org.json.JSONObject;
 
 import java.util.ArrayList;
+import java.util.Calendar;
 import java.util.Collections;
 import java.util.HashSet;
 import java.util.List;
@@ -27,6 +28,7 @@ public final class TodoStore {
     public static final int MAX_TODOS = 500;
     public static final int MAX_TITLE = 120;
     public static final int MAX_DETAIL = 2000;
+    public static final int MAX_REPEAT_DAYS = 3650;
 
     public static final int STATUS_PENDING = 0;
     public static final int STATUS_DONE = 1;
@@ -43,6 +45,8 @@ public final class TodoStore {
         public String detail;
         /** 0 = 立即进打卡页；>0 = 到点才进打卡页。 */
         public long remindAt;
+        /** 0 = 单次提醒；1..MAX_REPEAT_DAYS = 每 N 天重复一次。 */
+        public int repeatDays;
         public long createdAt;
         public long updatedAt;
         public long resolvedAt;
@@ -70,6 +74,7 @@ public final class TodoStore {
             copy.remindedAt = remindedAt;
             copy.soundUri = soundUri == null ? "" : soundUri;
             copy.status = status;
+            copy.repeatDays = repeatDays;
             return copy;
         }
 
@@ -160,6 +165,38 @@ public final class TodoStore {
         return todo != null && todo.pending() && (todo.remindAt <= 0L || todo.remindAt <= now);
     }
 
+    public static int normalizeRepeatDays(int days) {
+        if (days <= 0) {
+            return 0;
+        }
+        return Math.min(days, MAX_REPEAT_DAYS);
+    }
+
+    /**
+     * 重复提醒的下一次时间：按真实日历加天数，跨月、跨年不会因为 86_400_000 毫秒
+     * 的固定步长而漂移；如果中间漏了几次，会一直推进到严格晚于 now 的那一次。
+     * 不重复或没有首次提醒时间时返回 0。
+     */
+    public static long nextOccurrence(long remindAt, int repeatDays, long now) {
+        int days = normalizeRepeatDays(repeatDays);
+        if (remindAt <= 0L || days <= 0) {
+            return 0L;
+        }
+        long next = addDays(remindAt, days);
+        int guard = 0;
+        while (next <= now && guard++ < 100000) {
+            next = addDays(next, days);
+        }
+        return next;
+    }
+
+    private static long addDays(long time, int days) {
+        Calendar calendar = Calendar.getInstance();
+        calendar.setTimeInMillis(time);
+        calendar.add(Calendar.DAY_OF_MONTH, days);
+        return calendar.getTimeInMillis();
+    }
+
     public static List<Todo> resolved(List<Todo> todos) {
         List<Todo> out = new ArrayList<Todo>();
         if (todos != null) {
@@ -248,6 +285,7 @@ public final class TodoStore {
                     object.put("remindedAt", todo.remindedAt);
                     object.put("soundUri", normalizeSoundUri(todo.soundUri));
                     object.put("status", todo.status);
+                    object.put("repeatDays", todo.repeatDays);
                     array.put(object);
                 }
             }
@@ -285,6 +323,7 @@ public final class TodoStore {
                 todo.updatedAt = Math.max(0L, object.optLong("updatedAt", todo.createdAt));
                 todo.resolvedAt = Math.max(0L, object.optLong("resolvedAt", 0L));
                 todo.remindedAt = Math.max(0L, object.optLong("remindedAt", 0L));
+                todo.repeatDays = normalizeRepeatDays(object.optInt("repeatDays", 0));
                 todo.soundUri = normalizeSoundUri(object.optString("soundUri", ""));
                 int status = object.optInt("status", STATUS_PENDING);
                 todo.status = status == STATUS_DONE || status == STATUS_CANCELLED ? status : STATUS_PENDING;
@@ -324,10 +363,19 @@ public final class TodoStore {
 
     public static synchronized Todo add(Context context, String title, String detail, long remindAt,
                                         String soundUri) {
+        return add(context, title, detail, remindAt, soundUri, 0);
+    }
+
+    public static synchronized Todo add(Context context, String title, String detail, long remindAt,
+                                        String soundUri, int repeatDays) {
         String cleanTitle = clip(title == null ? "" : title.trim(), MAX_TITLE);
         String cleanDetail = clip(detail == null ? "" : detail.trim(), MAX_DETAIL);
         if (cleanTitle.isEmpty() && cleanDetail.isEmpty()) {
             throw new IllegalArgumentException(T.s("待办不能为空"));
+        }
+        int repeat = normalizeRepeatDays(repeatDays);
+        if (repeat > 0 && remindAt <= 0L) {
+            throw new IllegalArgumentException(T.s("重复提醒需要先设置第一次提醒时间"));
         }
         List<Todo> todos = all(context);
         if (todos.size() >= MAX_TODOS) {
@@ -335,6 +383,7 @@ public final class TodoStore {
         }
         long now = System.currentTimeMillis();
         Todo todo = new Todo(UUID.randomUUID().toString(), cleanTitle, cleanDetail, Math.max(0L, remindAt), now);
+        todo.repeatDays = repeat;
         todo.soundUri = normalizeSoundUri(soundUri);
         todos.add(todo);
         if (!save(context, todos)) {
@@ -345,13 +394,20 @@ public final class TodoStore {
 
     /** 只改没处理的待办；已处理的记录不该被改回去。 */
     public static synchronized boolean update(Context context, String id, String title, String detail, long remindAt) {
-        List<Todo> current = all(context);
-        Todo existing = find(current, id);
-        return existing != null && update(context, id, title, detail, remindAt, existing.soundUri);
+        Todo existing = find(all(context), id);
+        return existing != null && update(context, id, title, detail, remindAt,
+                existing.soundUri, existing.repeatDays);
     }
 
     public static synchronized boolean update(Context context, String id, String title, String detail,
                                               long remindAt, String soundUri) {
+        Todo existing = find(all(context), id);
+        return existing != null && update(context, id, title, detail, remindAt, soundUri,
+                existing.repeatDays);
+    }
+
+    public static synchronized boolean update(Context context, String id, String title, String detail,
+                                              long remindAt, String soundUri, int repeatDays) {
         List<Todo> todos = all(context);
         Todo todo = find(todos, id);
         if (todo == null || !todo.pending()) {
@@ -362,6 +418,10 @@ public final class TodoStore {
         if (cleanTitle.isEmpty() && cleanDetail.isEmpty()) {
             throw new IllegalArgumentException(T.s("待办不能为空"));
         }
+        int repeat = normalizeRepeatDays(repeatDays);
+        if (repeat > 0 && remindAt <= 0L) {
+            throw new IllegalArgumentException(T.s("重复提醒需要先设置第一次提醒时间"));
+        }
         todo.title = cleanTitle;
         todo.detail = cleanDetail;
         long next = Math.max(0L, remindAt);
@@ -369,6 +429,7 @@ public final class TodoStore {
             todo.remindedAt = 0L;
         }
         todo.remindAt = next;
+        todo.repeatDays = repeat;
         todo.soundUri = normalizeSoundUri(soundUri);
         todo.updatedAt = System.currentTimeMillis();
         return save(context, todos);
@@ -376,6 +437,29 @@ public final class TodoStore {
 
     public static synchronized boolean complete(Context context, String id, long now) {
         return resolve(context, id, STATUS_DONE, now);
+    }
+
+    /**
+     * 完成当前这一次：单次待办照旧结束；重复待办保持待处理，把提醒推进到下一个
+     * 晚于 now 的日期。返回保存后的副本，已处理或不存在时返回 null。
+     */
+    public static synchronized Todo completeOccurrence(Context context, String id, long now) {
+        List<Todo> todos = all(context);
+        Todo todo = find(todos, id);
+        if (todo == null || !todo.pending()) {
+            return null;
+        }
+        long next = nextOccurrence(todo.remindAt, todo.repeatDays, now);
+        if (next > 0L) {
+            todo.remindAt = next;
+            todo.remindedAt = 0L;
+            todo.updatedAt = now;
+        } else {
+            todo.status = STATUS_DONE;
+            todo.resolvedAt = now;
+            todo.updatedAt = now;
+        }
+        return save(context, todos) ? todo.copy() : null;
     }
 
     /** Reschedule only pending items, preserving content and completion history. */

@@ -19,11 +19,8 @@ final class ScreenUsageStore {
         UsageStatsManager manager=(UsageStatsManager)c.getSystemService(Context.USAGE_STATS_SERVICE);
         if(manager==null)throw new IllegalStateException(T.s("统计服务不可用"));
         long now=System.currentTimeMillis();
-        Calendar start=Calendar.getInstance();start.set(Calendar.HOUR_OF_DAY,0);start.set(Calendar.MINUTE,0);start.set(Calendar.SECOND,0);start.set(Calendar.MILLISECOND,0);start.add(Calendar.DAY_OF_YEAR,-10);
-        if(!data.lastDay().isEmpty()){
-            Calendar recent=Calendar.getInstance();recent.setTime(new java.text.SimpleDateFormat("yyyy-MM-dd",Locale.US).parse(data.lastDay()));recent.add(Calendar.DAY_OF_YEAR,-1);
-            if(recent.after(start)&&recent.getTimeInMillis()<now)start=recent;
-        }
+        int boundaryHour=CheckinDay.hour(c),boundaryMinute=CheckinDay.minute(c);
+        Calendar start=Calendar.getInstance();start.setTimeInMillis(CheckinDay.startMs(now,boundaryHour,boundaryMinute));start.add(Calendar.DAY_OF_YEAR,-10);
         AppUsageQuota.Timeline timeline=new AppUsageQuota.Timeline(start.getTimeInMillis(),"");UsageEvents.Event event=new UsageEvents.Event();
         for(long cursor=start.getTimeInMillis()-6*3600000L;cursor<now;){
             long end=Math.min(now,cursor+3600000L);UsageEvents events=manager.queryEvents(cursor,end);
@@ -32,7 +29,7 @@ final class ScreenUsageStore {
                 if(type==1||type==2||type==16||type==17||type==26||type==27)timeline.accept(type,event.getPackageName(),null,event.getTimeStamp());
             }cursor=end;
         }
-        Map<String,Map<String,Long>> daily=calendarDays(timeline.foreground(now));
+        Map<String,Map<String,Long>> daily=calendarDays(timeline.foreground(now),boundaryHour,boundaryMinute);
         for(String key:daily.keySet())data.sample("day",key,daily.get(key));
         sample(c,data,manager.queryUsageStats(UsageStatsManager.INTERVAL_MONTHLY,0,now),"month");
         sample(c,data,manager.queryUsageStats(UsageStatsManager.INTERVAL_YEARLY,0,now),"year");
@@ -42,10 +39,14 @@ final class ScreenUsageStore {
         collectedAt=now;return data;
     }
     static Map<String,Map<String,Long>> calendarDays(List<AppUsageQuota.Span> spans){
+        return calendarDays(spans,CheckinDay.DEFAULT_HOUR,CheckinDay.DEFAULT_MINUTE);
+    }
+    static Map<String,Map<String,Long>> calendarDays(List<AppUsageQuota.Span> spans,int hour,int minute){
         Map<String,Map<String,Long>> days=new TreeMap<>();
         for(AppUsageQuota.Span span:spans)for(long cursor=span.start;cursor<span.end;){
-            Calendar midnight=Calendar.getInstance();midnight.setTimeInMillis(cursor);midnight.set(Calendar.HOUR_OF_DAY,0);midnight.set(Calendar.MINUTE,0);midnight.set(Calendar.SECOND,0);midnight.set(Calendar.MILLISECOND,0);
-            String key=new java.text.SimpleDateFormat("yyyy-MM-dd",Locale.US).format(midnight.getTime());midnight.add(Calendar.DAY_OF_YEAR,1);long end=Math.min(span.end,midnight.getTimeInMillis());
+            long windowStart=CheckinDay.startMs(cursor,hour,minute);
+            String key=CheckinDay.key(windowStart,hour,minute);
+            long end=Math.min(span.end,CheckinDay.nextResetMs(windowStart,hour,minute));
             Map<String,Long> row=days.get(key);if(row==null){row=new HashMap<>();days.put(key,row);}row.put(span.pkg,(row.containsKey(span.pkg)?row.get(span.pkg):0)+end-cursor);cursor=end;
         }return days;
     }
@@ -54,10 +55,15 @@ final class ScreenUsageStore {
         Map<String,Map<String,Long>> buckets=new TreeMap<>();
         for(UsageStats u:list){
             if(u==null||u.getFirstTimeStamp()<=0)continue;
-            Calendar date=Calendar.getInstance();date.setTimeInMillis(u.getFirstTimeStamp());
-            String key=new java.text.SimpleDateFormat("day".equals(kind)?"yyyy-MM-dd":"month".equals(kind)?"yyyy-MM":"yyyy",Locale.US).format(date.getTime());
-            String last=new java.text.SimpleDateFormat("month".equals(kind)?"yyyy-MM":"yyyy",Locale.US).format(new Date(Math.max(u.getFirstTimeStamp(),u.getLastTimeStamp()-1)));
-            if(!key.equals(last))continue;
+            int hour=CheckinDay.hour(c),minute=CheckinDay.minute(c);
+            String key=CheckinDay.key(u.getFirstTimeStamp(),hour,minute);
+            if("day".equals(kind)){
+                String last=CheckinDay.key(Math.max(u.getFirstTimeStamp(),u.getLastTimeStamp()-1),hour,minute);
+                if(!key.equals(last))continue;
+            }else{
+                key=CheckinDay.key(Math.max(u.getFirstTimeStamp(),u.getLastTimeStamp()-1),hour,minute);
+                key="month".equals(kind)?key.substring(0,7):key.substring(0,4);
+            }
             Map<String,Long> row=buckets.get(key);if(row==null){row=new HashMap<>();buckets.put(key,row);}
             String pkg=u.getPackageName();long previous=row.containsKey(pkg)?row.get(pkg):0;
             row.put(pkg,previous+Math.max(0,u.getTotalTimeInForeground()));

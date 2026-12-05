@@ -32,6 +32,7 @@ final class ProtectedConfig {
             "afs_usage_quota",
             "afs_screen_on_limit",
             "afs_day_boundary",
+            "afs_checkin_day",
             "afs_alert",
             "afs_page",
             "afs_keyword",
@@ -115,6 +116,8 @@ final class ProtectedConfig {
             case "afs_day_boundary":
                 return oneOf(key, "reset_hour", "reset_minute", "unified_0am",
                         "pending_hour", "pending_minute", "pending_at");
+            case "afs_checkin_day":
+                return oneOf(key, "hour", "minute");
             case "afs_alert":
                 return oneOf(key, "freeze_warn_on", "freeze_warn_minutes");
             case "afs_page":

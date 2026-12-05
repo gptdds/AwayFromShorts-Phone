@@ -22,7 +22,7 @@ final class DailyCardCompletion {
         int summaries=CardStore.summariesPending(context,System.currentTimeMillis()).size();
         if(summaries>0){required+=summaries;missing.append(T.s("总结卡、"));}
         JSONObject days=days(context),entry=new JSONObject();entry.put("required",required);entry.put("missing",missing.length()==0?"":missing.substring(0,missing.length()-1));entry.put("at",System.currentTimeMillis());
-        days.put(StudyStore.today(),entry);context.getSharedPreferences(SP,0).edit().putString("days",days.toString()).apply();
+        days.put(StudyStore.today(context),entry);context.getSharedPreferences(SP,0).edit().putString("days",days.toString()).apply();
     }catch(RuntimeException|org.json.JSONException ignored){}}
     static boolean incomplete(Context context,String date){JSONObject entry=days(context).optJSONObject(date);return entry!=null&&!entry.optString("missing").isEmpty();}
     static String description(Context context,String date){return description(days(context).optJSONObject(date));}

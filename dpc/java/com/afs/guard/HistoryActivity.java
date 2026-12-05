@@ -147,7 +147,7 @@ public class HistoryActivity extends ThemedActivity {
         }
 
         DailyCardCompletion.capture(this);
-        String today = StudyStore.today();
+        String today = StudyStore.today(this);
 
         // ---- 连续打卡：从今天往前数；今天还没打不打断（从昨天起算）----
         int streak = 0;
@@ -530,10 +530,10 @@ public class HistoryActivity extends ThemedActivity {
                     final String unit = g == null ? "" : g.unit;
                     rowT.setText(r.date.substring(5) + "  " + name
                             + "  +" + fmt(r.amount) + (unit.isEmpty() ? "" : " " + unit)
-                            + (StudyStore.canUndoDate(r.date, StudyStore.today()) ? T.s("  ·点撤回") : T.s("  ·已锁定")));
+                            + (StudyStore.canUndoDate(r.date, StudyStore.today(HistoryActivity.this)) ? T.s("  ·点撤回") : T.s("  ·已锁定")));
                     rowT.setTextColor(TEXT);
                     // 撤销入口搬到历史页：打卡页的卡片上不再放可点的东西
-                    if (StudyStore.canUndoDate(r.date, StudyStore.today())) rowT.setOnClickListener(new View.OnClickListener() {
+                    if (StudyStore.canUndoDate(r.date, StudyStore.today(HistoryActivity.this))) rowT.setOnClickListener(new View.OnClickListener() {
                         public void onClick(View v) {
                             confirmUndo(r, unit);
                         }
@@ -964,7 +964,7 @@ public class HistoryActivity extends ThemedActivity {
 
     /** 撤销一笔打卡：两步确认防误触；删记录 → 闸门立刻重算 → hub 脏标记自动跟上。 */
     private void confirmUndo(final StudyStore.Rec r, final String unit) {
-        if (!StudyStore.canUndoDate(r.date, StudyStore.today())) {
+        if (!StudyStore.canUndoDate(r.date, StudyStore.today(this))) {
             Toast.makeText(this, T.s("只能撤回当天的打卡记录"), Toast.LENGTH_SHORT).show();
             recreate();
             return;

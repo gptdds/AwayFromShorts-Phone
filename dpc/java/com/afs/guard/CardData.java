@@ -1,5 +1,7 @@
 package com.afs.guard;
 
+import android.content.Context;
+
 import org.json.*;
 import java.util.*;
 
@@ -12,6 +14,9 @@ import java.util.*;
  */
 public final class CardData {
     public static final int MAX_REWARD_MINUTES=60;
+    public static final int MAX_TICKETS=3;
+    /** 每个自然周（周日开始）最多兑换 3 张。 */
+    public static final int MAX_WEEKLY_TICKETS=3;
     /** 每张热爱券领取后需满 24 小时才能兑换。 */
     public static final long CLAIM_COOLDOWN_MS=24L*60L*60L*1000L;
     public final JSONObject db;
@@ -68,9 +73,14 @@ public final class CardData {
 
 
     /** 今天有没有攒过任意一张券（仅用于界面状态提示）。 */
-    public boolean earnedToday(long now){String day=CycleSummary.day(now);for(int i=0;i<earned().length();i++)if(day.equals(earned().optJSONObject(i).optString("day")))return true;return false;}
+    public boolean earnedToday(long now){return earnedTodayOn(CycleSummary.day(now));}
+    /** App 内一律按「每日重置时间」（默认 23:00）的打卡日算，不再用自然零点。 */
+    public boolean earnedToday(Context c,long now){return earnedTodayOn(CheckinDay.key(c,now));}
+    private boolean earnedTodayOn(String day){for(int i=0;i<earned().length();i++)if(day.equals(earned().optJSONObject(i).optString("day")))return true;return false;}
     /** 这张卡今天攒过了没有 —— 按卡计，不再全局一天一张。 */
-    public boolean claimed(String id,long now){String day=CycleSummary.day(now);for(int i=0;i<earned().length();i++){JSONObject e=earned().optJSONObject(i);if(day.equals(e.optString("day"))&&id.equals(e.optString("card")))return true;}return false;}
+    public boolean claimed(String id,long now){return claimedOn(id,CycleSummary.day(now));}
+    public boolean claimed(Context c,String id,long now){return claimedOn(id,CheckinDay.key(c,now));}
+    private boolean claimedOn(String id,String day){for(int i=0;i<earned().length();i++){JSONObject e=earned().optJSONObject(i);if(day.equals(e.optString("day"))&&id.equals(e.optString("card")))return true;}return false;}
 
     /** 完成一次这张热爱：必须带一张已经保存好的照片，时间取卡配置，不再抽奖。 */
     public boolean claim(String id,long now){
@@ -79,11 +89,20 @@ public final class CardData {
 
     /** 完成一次这张热爱：攒一张券，并记录本次拍照的私有文件路径。 */
     public boolean claim(String id,long now,String photoPath){
+        return claimOn(id,now,photoPath,CycleSummary.day(now));
+    }
+
+    public boolean claim(Context c,String id,long now,String photoPath){
+        return claimOn(id,now,photoPath,CheckinDay.key(c,now));
+    }
+
+    private boolean claimOn(String id,long now,String photoPath,String day){
         if(photoPath==null||photoPath.trim().isEmpty())throw new IllegalArgumentException(T.s("先拍一张照片才能领取热爱卡"));
         JSONObject card=find(id);if(card==null||card.optBoolean("archived"))throw new IllegalArgumentException(T.s("热爱卡不存在"));
-        if(claimed(id,now))return false;
+        if(claimedOn(id,day))return false;
+        if(ticketLimitReached())throw new IllegalArgumentException(T.s("热爱券最多累计 3 张，先用掉一张再领"));
         JSONObject entry=new JSONObject();put(entry,"id",UUID.randomUUID().toString());put(entry,"card",id);
-        put(entry,"title",card.optString("title"));put(entry,"day",CycleSummary.day(now));put(entry,"at",now);put(entry,"used",false);
+        put(entry,"title",card.optString("title"));put(entry,"day",day);put(entry,"at",now);put(entry,"used",false);
         put(entry,"photo",photoPath.trim());put(entry,"photoAt",now);
         earned().put(entry);return true;
     }
@@ -91,6 +110,7 @@ public final class CardData {
     /** 这张卡攒了几张没用的券。 */
     public int tickets(String cardId){int n=0;for(int i=0;i<earned().length();i++){JSONObject e=earned().optJSONObject(i);if(e!=null&&cardId.equals(e.optString("card"))&&!e.optBoolean("used"))n++;}return n;}
     public int tickets(){int n=0;for(int i=0;i<love().length();i++){JSONObject c=love().optJSONObject(i);if(c!=null&&!c.optBoolean("archived"))n+=tickets(c.optString("id"));}return n;}
+    public boolean ticketLimitReached(){return tickets()>=MAX_TICKETS;}
 
     /** 一张券的领取时间加上 24 小时；旧账本没有额外字段时也按领取时间计算。 */
     public long availableAt(JSONObject ticket){
@@ -118,13 +138,56 @@ public final class CardData {
 
     /** 用掉该卡一张券，开一段时段冻结豁免窗口；返回分钟数，0=没券可用。 */
     public int use(String cardId,long now){
+        return use(cardId,now,CheckinDay.appDayKey(now));
+    }
+
+    /** 今天（打卡日）是否已经兑换过一张券；一天只允许用一张。 */
+    public boolean usedOn(String day){
+        JSONArray uses=db.optJSONArray("uses");
+        for(int i=0;i<uses.length();i++){
+            JSONObject u=uses.optJSONObject(i);if(u==null)continue;
+            String d=u.optString("day","");
+            if(d.isEmpty())d=CheckinDay.appDayKey(u.optLong("start"));
+            if(day.equals(d))return true;
+        }
+        return false;
+    }
+
+    /** 某一天所属周的周日日期；解析失败时退回当天，至少不会放宽限制。 */
+    public String weekKey(String day){
+        try{
+            java.text.SimpleDateFormat f=new java.text.SimpleDateFormat("yyyy-MM-dd",java.util.Locale.US);
+            f.setLenient(false);
+            Calendar c=Calendar.getInstance();c.setTime(f.parse(day));
+            c.add(Calendar.DAY_OF_MONTH,-(c.get(Calendar.DAY_OF_WEEK)-Calendar.SUNDAY));
+            return f.format(c.getTime());
+        }catch(Throwable t){
+            return day;
+        }
+    }
+
+    /** 这一周已经兑换了几张券。 */
+    public int usedInWeek(String weekKey){
+        JSONArray uses=db.optJSONArray("uses");int n=0;
+        for(int i=0;i<uses.length();i++){
+            JSONObject u=uses.optJSONObject(i);if(u==null)continue;
+            String d=u.optString("day","");
+            if(d.isEmpty())d=CheckinDay.appDayKey(u.optLong("start"));
+            if(weekKey.equals(weekKey(d)))n++;
+        }
+        return n;
+    }
+
+    public int use(String cardId,long now,String day){
         JSONObject card=find(cardId);if(card==null||card.optBoolean("archived"))throw new IllegalArgumentException(T.s("热爱卡不存在"));
         JSONObject ticket=null;
         for(int i=0;i<earned().length();i++){JSONObject e=earned().optJSONObject(i);if(e!=null&&cardId.equals(e.optString("card"))&&ticketAvailable(e,now)){ticket=e;break;}}
         if(ticket==null)return 0;
+        if(usedOn(day))throw new IllegalArgumentException(T.s("今天已经用过一张热爱券，明天再兑换"));
+        if(usedInWeek(weekKey(day))>=MAX_WEEKLY_TICKETS)throw new IllegalArgumentException(T.s("本周已经用满 3 张热爱券，下周再兑换"));
         int minutes=card.optInt("minutes");put(ticket,"used",true);
         JSONObject u=new JSONObject();put(u,"card",cardId);put(u,"earned",ticket.optString("id"));
-        put(u,"title",card.optString("title"));put(u,"start",now);put(u,"end",now+minutes*60000L);put(u,"minutes",minutes);
+        put(u,"title",card.optString("title"));put(u,"day",day);put(u,"start",now);put(u,"end",now+minutes*60000L);put(u,"minutes",minutes);
         db.optJSONArray("uses").put(u);return minutes;
     }
 

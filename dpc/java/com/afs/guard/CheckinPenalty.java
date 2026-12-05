@@ -88,13 +88,13 @@ final class CheckinPenalty {
 
     /** 今天这笔延长是否已经入账。 */
     static boolean armed(Context c) {
-        return StudyStore.today().equals(sp(c).getString(K_DATE, ""));
+        return StudyStore.today(c).equals(sp(c).getString(K_DATE, ""));
     }
 
     /** 今天这笔延长入账的时刻（0 = 没入账）。 */
     static long armedAt(Context c) {
         SharedPreferences p = sp(c);
-        return StudyStore.today().equals(p.getString(K_DATE, "")) ? p.getLong(K_AT, 0) : 0;
+        return StudyStore.today(c).equals(p.getString(K_DATE, "")) ? p.getLong(K_AT, 0) : 0;
     }
 
     /**
@@ -117,7 +117,7 @@ final class CheckinPenalty {
         PenaltyStore.add(c, EXTEND_MS, now.getTimeInMillis(), PenaltyStore.SRC_CHECKIN);
         StudyGate.invalidate(c);
         boolean saved = sp(c).edit()
-                .putString(K_DATE, StudyStore.today())
+                .putString(K_DATE, StudyStore.today(c))
                 .putLong(K_AT, now.getTimeInMillis())
                 .commit();
         if (!saved) throw new IllegalStateException(T.s("打卡罚时未能保存"));
@@ -146,7 +146,7 @@ final class CheckinPenalty {
      * 用 backfill_date 记一笔，避免每个节拍都去扫一遍规则表。
      */
     private static void backfill(Context c, Calendar now) {
-        String today = StudyStore.today();
+        String today = StudyStore.today(c);
         SharedPreferences p = sp(c);
         if (today.equals(p.getString(K_BACKFILL, ""))) return;
         try {

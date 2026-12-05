@@ -16,10 +16,8 @@ public final class LearningRules {
             n.state=MemoryScheduler.RELEARNING;n.step=0;n.due=now+900000L;
         }
         if(n.state==MemoryScheduler.REVIEW) {
-            Calendar day=Calendar.getInstance();day.setTimeInMillis(now);
-            day.add(Calendar.DAY_OF_MONTH,(int)((n.due-now)/MemoryScheduler.DAY));
-            day.set(Calendar.HOUR_OF_DAY,0);day.set(Calendar.MINUTE,0);day.set(Calendar.SECOND,0);day.set(Calendar.MILLISECOND,0);
-            n.due=day.getTimeInMillis();
+            long target=now+((long)((n.due-now)/MemoryScheduler.DAY))*MemoryScheduler.DAY;
+            n.due=CheckinDay.appDayStart(target);
         }
         return n;
     }
@@ -30,9 +28,7 @@ public final class LearningRules {
         MemoryData.put(item,"last",n.last);MemoryData.put(item,"due",n.due);
     }
     public static long endOfDay(long now) {
-        Calendar end=Calendar.getInstance();end.setTimeInMillis(now);
-        end.set(Calendar.HOUR_OF_DAY,23);end.set(Calendar.MINUTE,59);end.set(Calendar.SECOND,59);end.set(Calendar.MILLISECOND,999);
-        return end.getTimeInMillis();
+        return CheckinDay.appDayEnd(now)-1;
     }
     private static double risk(JSONObject item,long now) {
         if(item.optInt("state",MemoryScheduler.LEARNING)!=MemoryScheduler.REVIEW)return 0;

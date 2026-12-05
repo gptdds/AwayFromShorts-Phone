@@ -1,6 +1,7 @@
 package com.afs.guard;
 
 import java.util.ArrayList;
+import java.util.Calendar;
 import java.util.List;
 
 /** 待办卡的排序、到期、JSON 容错和通知去重，全是不碰设备的纯函数。 */
@@ -28,6 +29,13 @@ public final class TodoTest {
             builder.append(todo.id);
         }
         return builder.toString();
+    }
+
+    private static long dateOf(int year, int month, int day, int hour, int minute) {
+        Calendar calendar = Calendar.getInstance();
+        calendar.set(year, month, day, hour, minute, 0);
+        calendar.set(Calendar.MILLISECOND, 0);
+        return calendar.getTimeInMillis();
     }
 
     public static void main(String[] args) {
@@ -149,6 +157,36 @@ public final class TodoTest {
         check(TodoStore.normalizeSoundUri("javascript:alert(1)").equals(""), "script URI is rejected");
         String tooLong = "content://" + new String(new char[TodoStore.MAX_DETAIL + 100]).replace('\0', 'a');
         check(TodoStore.normalizeSoundUri(tooLong).equals(""), "over-long sound URI falls back");
+
+        TodoStore.Todo repeating = todo("p", "每周", dateOf(2026, Calendar.JANUARY, 5, 9, 0), 10L);
+        repeating.repeatDays = 7;
+        String repeatJson = TodoStore.toJson(java.util.Collections.singletonList(repeating));
+        TodoStore.Todo repeatRestored = TodoStore.find(TodoStore.fromJson(repeatJson), "p");
+        check(repeatRestored != null && repeatRestored.repeatDays == 7, "repeat days survive json");
+        check(TodoStore.fromJson("[{\"id\":\"legacy2\",\"title\":\"old\",\"remindAt\":123}]")
+                .get(0).repeatDays == 0, "legacy todo defaults to no repeat");
+        check(repeating.copy().repeatDays == 7, "copy preserves repeat days");
+        check(TodoStore.deferred(repeating, 30, 60000L).repeatDays == 7, "delay preserves repeat days");
+        check(TodoStore.normalizeRepeatDays(-5) == 0, "negative repeat clamps to none");
+        check(TodoStore.normalizeRepeatDays(TodoStore.MAX_REPEAT_DAYS + 1) == TodoStore.MAX_REPEAT_DAYS,
+                "repeat days clamp to max");
+
+        long jan5 = dateOf(2026, Calendar.JANUARY, 5, 9, 0);
+        check(TodoStore.nextOccurrence(jan5, 7, jan5 + 1000L) == dateOf(2026, Calendar.JANUARY, 12, 9, 0),
+                "weekly repeat lands 7 days later");
+        check(TodoStore.nextOccurrence(jan5, 1, jan5 + 1000L) == dateOf(2026, Calendar.JANUARY, 6, 9, 0),
+                "daily repeat lands tomorrow");
+        check(TodoStore.nextOccurrence(dateOf(2026, Calendar.JANUARY, 1, 9, 0), 7,
+                dateOf(2026, Calendar.FEBRUARY, 1, 12, 0)) == dateOf(2026, Calendar.FEBRUARY, 5, 9, 0),
+                "missed occurrences advance to the next future date");
+        check(TodoStore.nextOccurrence(0L, 7, jan5) == 0L, "repeat without first reminder has no next");
+        check(TodoStore.nextOccurrence(jan5, 0, jan5) == 0L, "non-repeat has no next");
+        long jan31 = dateOf(2026, Calendar.JANUARY, 31, 9, 0);
+        check(TodoStore.nextOccurrence(jan31, 1, jan31 + 1000L) == dateOf(2026, Calendar.FEBRUARY, 1, 9, 0),
+                "month end advances by real calendar");
+        long dec31 = dateOf(2026, Calendar.DECEMBER, 31, 9, 0);
+        check(TodoStore.nextOccurrence(dec31, 1, dec31 + 1000L) == dateOf(2027, Calendar.JANUARY, 1, 9, 0),
+                "year end advances by real calendar");
         System.out.println("Todo: " + count + " assertions passed");
     }
 }

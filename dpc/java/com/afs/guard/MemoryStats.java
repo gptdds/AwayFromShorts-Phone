@@ -40,7 +40,7 @@ public final class MemoryStats {
     public static Summary summary(MemoryData m, long now, Set<String> selectedDecks) {
         Summary s = new Summary();
         JSONArray cards = m.cards();
-        long endOfToday = dayStart(now) + MemoryScheduler.DAY;
+        long endOfToday = CheckinDay.appDayEnd(now);
         for (int i = 0; i < cards.length(); i++) {
             JSONObject c = cards.optJSONObject(i); if (c == null) continue;
             if (!included(m, c.optString("deck"), selectedDecks)) continue;
@@ -264,9 +264,6 @@ public final class MemoryStats {
     }
 
     static long dayStart(long now) {
-        Calendar c = Calendar.getInstance(); c.setTimeInMillis(now);
-        c.set(Calendar.HOUR_OF_DAY, 0); c.set(Calendar.MINUTE, 0);
-        c.set(Calendar.SECOND, 0); c.set(Calendar.MILLISECOND, 0);
-        return c.getTimeInMillis();
+        return CheckinDay.appDayStart(now);
     }
 }

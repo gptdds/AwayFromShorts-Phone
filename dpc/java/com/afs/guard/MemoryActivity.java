@@ -333,9 +333,8 @@ public class MemoryActivity extends ThemedActivity {
     }
     private void scheduleQueue(long due){
         handler.removeCallbacks(queueTick);
-        Calendar tomorrow=Calendar.getInstance();tomorrow.add(Calendar.DAY_OF_MONTH,1);
-        tomorrow.set(Calendar.HOUR_OF_DAY,0);tomorrow.set(Calendar.MINUTE,0);tomorrow.set(Calendar.SECOND,0);tomorrow.set(Calendar.MILLISECOND,0);
-        handler.postDelayed(queueTick,Math.max(1,Math.min(due,tomorrow.getTimeInMillis())-System.currentTimeMillis()));
+        long nextDay=CheckinDay.appDayEnd(System.currentTimeMillis());
+        handler.postDelayed(queueTick,Math.max(1,Math.min(due,nextDay)-System.currentTimeMillis()));
     }
     private void flashSettings() {
         MemoryData m = MemoryStore.flashSnapshot(this); JSONArray active = m.activeDecks();

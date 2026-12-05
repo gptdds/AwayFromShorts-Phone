@@ -45,7 +45,7 @@ final class AchievementCenter {
         } catch (RuntimeException ignored) {
             return new CalendarData.Stats();
         }
-        return CalendarData.stats(CalendarData.days(spans, goals), StudyStore.today());
+        return CalendarData.stats(CalendarData.days(spans, goals), StudyStore.today(c));
     }
 
     /** 打卡之外的整体数据：每个模块单独兜底，任何一个文件坏了都不能把成就页拖垮。 */

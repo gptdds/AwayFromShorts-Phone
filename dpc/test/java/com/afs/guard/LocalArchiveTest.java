@@ -20,6 +20,8 @@ public final class LocalArchiveTest {
         check(LocalBackup.key("afs_todo","todos_v1"),"to-dos included");
         check(LocalBackup.key("afs_journal","d:2026-11-10"),"dated journal included");
         check(LocalBackup.key("afs_rest","every"),"reminder settings included");
+        check(LocalBackup.key("afs_checkin_day","hour"),"check-in and statistics reset cycle included");
+        check(LocalBackup.key("afs_checkin_day","minute"),"check-in and statistics reset minute included");
         check(LocalBackup.key("afs_alert","freeze_warn_on"),"freeze warning setting included");
         check(LocalBackup.key("afs_alert","freeze_warn_minutes"),"freeze warning lead time included");
         check(!LocalBackup.key("afs_alert","pending_at"),"transient alert state excluded");

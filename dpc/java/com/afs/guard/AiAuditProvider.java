@@ -74,6 +74,20 @@ public final class AiAuditProvider extends ContentProvider {
             }
             out.putInt("goals_total", goals);
             out.putInt("goals_down_taboo", downGoals);
+            out.putInt("checkin_hour", CheckinDay.hour(c));
+            out.putInt("checkin_minute", CheckinDay.minute(c));
+            out.putString("checkin_day", CheckinDay.today(c));
+            out.putInt("pending_goals", StudyStore.pendingToday(c));
+            long lastCheckinAt = 0L;
+            String lastCheckinDate = "";
+            for (StudyStore.Rec rec : StudyStore.recs(c)) {
+                if (rec.ts > lastCheckinAt) {
+                    lastCheckinAt = rec.ts;
+                    lastCheckinDate = rec.date;
+                }
+            }
+            out.putLong("last_checkin_at", lastCheckinAt);
+            out.putString("last_checkin_date", lastCheckinDate);
             putStats(c, out);
             return out;
         }

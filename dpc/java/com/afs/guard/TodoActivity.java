@@ -278,6 +278,9 @@ public final class TodoActivity extends ThemedActivity {
         if (todo.status == TodoStore.STATUS_CANCELLED) {
             return T.s("已取消");
         }
+        if (todo.repeatDays > 0 && todo.remindAt > 0L) {
+            return T.s("重复待办");
+        }
         return todo.remindAt > 0L ? T.s("定时待办") : T.s("待处理");
     }
 
@@ -288,23 +291,28 @@ public final class TodoActivity extends ThemedActivity {
         if (todo.remindAt <= 0L) {
             return T.s("立即进入打卡");
         }
-        if (todo.remindAt <= System.currentTimeMillis()) {
-            return T.s("已到时间");
+        boolean due = todo.remindAt <= System.currentTimeMillis();
+        String when = due ? T.s("已到时间") : clockText(todo.remindAt);
+        if (todo.repeatDays > 0) {
+            return T.f("每 %d 天 · 下次 %s", todo.repeatDays, when);
         }
-        return formatTime(todo.remindAt, false);
+        return due ? when : T.s("定时 ") + when;
     }
 
     private String formatTime(long millis, boolean resolved) {
         if (millis <= 0L) {
             return "";
         }
+        return resolved ? clockText(millis) : T.s("定时 ") + clockText(millis);
+    }
+
+    private String clockText(long millis) {
         Calendar now = Calendar.getInstance();
         Calendar when = Calendar.getInstance();
         when.setTimeInMillis(millis);
         String pattern = now.get(Calendar.YEAR) == when.get(Calendar.YEAR)
                 ? T.s("M月d日 HH:mm") : T.s("yyyy年M月d日 HH:mm");
-        String clock = new SimpleDateFormat(pattern, T.locale()).format(new Date(millis));
-        return resolved ? clock : T.s("定时 ") + clock;
+        return new SimpleDateFormat(pattern, T.locale()).format(new Date(millis));
     }
 
     private View plusButton() {
@@ -392,6 +400,17 @@ public final class TodoActivity extends ThemedActivity {
         form.addView(scheduleRow, scheduleRowLp);
         updateScheduleLabel(schedule, immediate, remindAt[0]);
 
+        final int[] repeatDays = {existing == null ? 0 : TodoStore.normalizeRepeatDays(existing.repeatDays)};
+        final TextView repeat = text("", 13, ui.text2());
+        repeat.setPadding(ui.dp(14), ui.dp(12), ui.dp(14), ui.dp(12));
+        repeat.setBackground(ui.round(ui.surface2(), 14));
+        repeat.setGravity(Gravity.CENTER_VERTICAL);
+        repeat.setOnClickListener(v -> pickRepeat(repeatDays, repeat));
+        LinearLayout.LayoutParams repeatLp = new LinearLayout.LayoutParams(-1, -2);
+        repeatLp.topMargin = ui.dp(10);
+        form.addView(repeat, repeatLp);
+        updateRepeatLabel(repeat, repeatDays[0]);
+
         final String[] soundUri = {existing == null ? "" : TodoStore.normalizeSoundUri(existing.soundUri)};
         final TextView sound = text("", 13, ui.text2());
         sound.setPadding(ui.dp(14), ui.dp(12), ui.dp(14), ui.dp(12));
@@ -425,7 +444,7 @@ public final class TodoActivity extends ThemedActivity {
                 .create();
         dialog.setOnShowListener(d -> dialog.getButton(DialogInterface.BUTTON_POSITIVE)
                 .setOnClickListener(v -> saveTodo(existing, titleInput, detailInput,
-                        remindAt[0], soundUri[0], dialog)));
+                        remindAt[0], soundUri[0], repeatDays[0], dialog)));
         dialog.setOnDismissListener(d -> {
             TodoReminder.stopPreview();
             if (pendingSoundUri == soundUri) {
@@ -490,6 +509,138 @@ public final class TodoActivity extends ThemedActivity {
         }
     }
 
+    private void pickRepeat(final int[] repeatDays, final TextView label) {
+        LinearLayout content = vertical();
+        content.setPadding(ui.dp(24), ui.dp(8), ui.dp(24), 0);
+
+        TextView caption = text(T.s("自定义天数"), 13, ui.text());
+        caption.setTypeface(Typeface.DEFAULT_BOLD);
+        content.addView(caption);
+
+        final EditText days = new EditText(this);
+        days.setInputType(InputType.TYPE_CLASS_NUMBER);
+        days.setSingleLine(true);
+        days.setHint(T.s("例如 3"));
+        days.setText(repeatDays[0] > 0 ? String.valueOf(repeatDays[0]) : "");
+        days.setSelectAllOnFocus(true);
+        days.setTextSize(20);
+        days.setTextColor(ui.text());
+        days.setHintTextColor(ui.text3());
+        days.setGravity(Gravity.CENTER_VERTICAL);
+        days.setBackground(ui.round(ui.surface2(), 14));
+        days.setPadding(ui.dp(16), ui.dp(12), ui.dp(16), ui.dp(12));
+
+        LinearLayout inputRow = row();
+        LinearLayout.LayoutParams inputRowLp = new LinearLayout.LayoutParams(-1, -2);
+        inputRowLp.topMargin = ui.dp(8);
+        content.addView(inputRow, inputRowLp);
+        inputRow.addView(days, new LinearLayout.LayoutParams(0, -2, 1f));
+        TextView unit = text(T.s("天"), 15, ui.text2());
+        unit.setPadding(ui.dp(10), 0, 0, 0);
+        inputRow.addView(unit);
+
+        final TextView preview = text("", 11, ui.text3());
+        LinearLayout.LayoutParams previewLp = new LinearLayout.LayoutParams(-1, -2);
+        previewLp.topMargin = ui.dp(6);
+        content.addView(preview, previewLp);
+
+        TextView presetsCaption = text(T.s("常用"), 11, ui.text3());
+        LinearLayout.LayoutParams presetsCaptionLp = new LinearLayout.LayoutParams(-1, -2);
+        presetsCaptionLp.topMargin = ui.dp(12);
+        content.addView(presetsCaption, presetsCaptionLp);
+
+        LinearLayout presets = row();
+        int[] common = new int[]{1, 3, 7, 14, 30};
+        for (int index = 0; index < common.length; index++) {
+            int value = common[index];
+            TextView choice = text(T.f("每 %d 天", value), 12, ui.text2());
+            choice.setGravity(Gravity.CENTER);
+            choice.setPadding(0, ui.dp(12), 0, ui.dp(12));
+            choice.setBackground(ui.round(ui.surface2(), 12));
+            choice.setOnClickListener(v -> days.setText(String.valueOf(value)));
+            LinearLayout.LayoutParams choiceLp = new LinearLayout.LayoutParams(0, -2, 1f);
+            if (index > 0) {
+                choiceLp.leftMargin = ui.dp(6);
+            }
+            presets.addView(choice, choiceLp);
+        }
+        LinearLayout.LayoutParams presetsLp = new LinearLayout.LayoutParams(-1, -2);
+        presetsLp.topMargin = ui.dp(6);
+        content.addView(presets, presetsLp);
+
+        final Runnable refreshPreview = () -> {
+            String raw = days.getText().toString().trim();
+            int value = 0;
+            try {
+                value = raw.isEmpty() ? 0 : Integer.parseInt(raw);
+            } catch (NumberFormatException ignored) {
+            }
+            preview.setText(value > 0
+                    ? T.f("每 %d 天", TodoStore.normalizeRepeatDays(value))
+                    : T.s("不重复"));
+        };
+        days.addTextChangedListener(new android.text.TextWatcher() {
+            @Override
+            public void beforeTextChanged(CharSequence s, int start, int count, int after) {
+            }
+
+            @Override
+            public void onTextChanged(CharSequence s, int start, int before, int count) {
+                refreshPreview.run();
+            }
+
+            @Override
+            public void afterTextChanged(android.text.Editable s) {
+            }
+        });
+        refreshPreview.run();
+
+        TextView note = text(T.s("只设置间隔天数，完成后自动排下一次；不重复就留空。"), 11, ui.text3());
+        note.setLineSpacing(ui.dp(2), 1f);
+        LinearLayout.LayoutParams noteLp = new LinearLayout.LayoutParams(-1, -2);
+        noteLp.topMargin = ui.dp(8);
+        content.addView(note, noteLp);
+
+        final AlertDialog dialog = ThemeStore.dialog(this)
+                .setTitle(T.s("间隔日期提醒"))
+                .setView(content)
+                .setNeutralButton(T.s("不重复"), null)
+                .setNegativeButton(T.s("取消"), null)
+                .setPositiveButton(T.s("确定"), null)
+                .create();
+        dialog.setOnShowListener(d -> {
+            dialog.getButton(DialogInterface.BUTTON_POSITIVE).setOnClickListener(v -> {
+                String raw = days.getText().toString().trim();
+                int value;
+                try {
+                    value = raw.isEmpty() ? 0 : Integer.parseInt(raw);
+                } catch (NumberFormatException error) {
+                    days.setError(T.f("请输入 0–%d 天", TodoStore.MAX_REPEAT_DAYS));
+                    return;
+                }
+                if (value < 0 || value > TodoStore.MAX_REPEAT_DAYS) {
+                    days.setError(T.f("请输入 0–%d 天", TodoStore.MAX_REPEAT_DAYS));
+                    return;
+                }
+                repeatDays[0] = value;
+                updateRepeatLabel(label, value);
+                dialog.dismiss();
+            });
+            dialog.getButton(DialogInterface.BUTTON_NEUTRAL).setOnClickListener(v -> {
+                repeatDays[0] = 0;
+                updateRepeatLabel(label, 0);
+                dialog.dismiss();
+            });
+        });
+        dialog.show();
+    }
+
+    private void updateRepeatLabel(TextView label, int repeatDays) {
+        label.setText(repeatDays > 0
+                ? T.s("间隔日期提醒") + " · " + T.f("每 %d 天", repeatDays)
+                : T.s("间隔日期提醒") + " · " + T.s("不重复"));
+    }
+
     /** 点「添加提醒」先弹一个说明弹窗，确认后再进日期/时间选择器。 */
     private void showReminderDialog(final long[] remindAt, final TextView label, final TextView immediate) {
         ThemeStore.dialog(this)
@@ -539,7 +690,7 @@ public final class TodoActivity extends ThemedActivity {
     }
 
     private void saveTodo(TodoStore.Todo existing, EditText titleInput,
-                          EditText detailInput, long remindAt, String soundUri,
+                          EditText detailInput, long remindAt, String soundUri, int repeatDays,
                           AlertDialog dialog) {
         String title = titleInput.getText().toString().trim();
         String detail = detailInput.getText().toString().trim();
@@ -550,9 +701,9 @@ public final class TodoActivity extends ThemedActivity {
         try {
             String id;
             if (existing == null) {
-                id = TodoStore.add(this, title, detail, remindAt, soundUri).id;
+                id = TodoStore.add(this, title, detail, remindAt, soundUri, repeatDays).id;
             } else {
-                if (!TodoStore.update(this, existing.id, title, detail, remindAt, soundUri)) {
+                if (!TodoStore.update(this, existing.id, title, detail, remindAt, soundUri, repeatDays)) {
                     toast(T.s("这条待办已经处理过，不能编辑"));
                     dialog.dismiss();
                     refreshList();

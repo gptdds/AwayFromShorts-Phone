@@ -30,6 +30,7 @@ public final class MemoryStore {
     private static String error = "";
     private static AtomicFile file(Context c) { return new AtomicFile(new File(c.getFilesDir(), "memory-v1.json")); }
     private static MemoryData data(Context c) {
+        CheckinDay.prime(c);
         String path = c.getFilesDir().getAbsolutePath();
         if (cache != null && path.equals(cachePath)) return cache;
         cachePath = path;

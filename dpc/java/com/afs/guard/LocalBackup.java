@@ -16,7 +16,7 @@ final class LocalBackup {
     private static final String[] PREFS={
         "afs_guard","afs_study_span","afs_memo_library","afs_daily_quota",
         "afs_todo","afs_journal","afs_rest","afs_alert","afs_learning_link","afs_daily_completion",
-        "afs_taboo","afs_time_window","afs_day_boundary","afs_amt",
+        "afs_taboo","afs_time_window","afs_day_boundary","afs_checkin_day","afs_amt",
         "afs_tool_shelf","afs_focus","afs_future","afs_mind","afs_ui","afs_lang","afs_bg","afs_keygate",
         "afs_netblock","afs_net_window","afs_page","afs_keyword","afs_lock","afs_usage_quota",
         "afs_checkin","afs_lan_quota","afs_achievement","afs_memo_ai","afs_setup",
@@ -40,6 +40,7 @@ final class LocalBackup {
         if(p.equals("afs_taboo"))return oneOf(k,"items","log","declined","declined_log","schedule_penalties","penalty_schedule_v1","legacy_hold_until");
         if(p.equals("afs_time_window"))return oneOf(k,"start","end","default_22_23");
         if(p.equals("afs_day_boundary"))return oneOf(k,"reset_hour","reset_minute","unified_0am","pending_hour","pending_minute","pending_at");
+        if(p.equals("afs_checkin_day"))return oneOf(k,"hour","minute");
         if(p.equals("afs_amt"))return k.startsWith("amt_");
         if(p.equals("afs_focus"))return oneOf(k,"focus","brk",FocusAllowlist.KEY);
         if(p.equals("afs_tool_shelf"))return oneOf(k,"home_order","box_order");

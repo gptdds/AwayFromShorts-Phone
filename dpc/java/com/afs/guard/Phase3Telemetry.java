@@ -9,9 +9,6 @@ import com.afs.guard.data.DataRecords;
 
 import org.json.JSONObject;
 
-import java.text.SimpleDateFormat;
-import java.util.Date;
-import java.util.Locale;
 import java.util.TimeZone;
 
 /**
@@ -128,9 +125,7 @@ public final class Phase3Telemetry {
                                String result, String method, String errorCode,
                                JSONObject metadata, String dedupeKey) throws Exception {
         TimeZone zone = GuardClock.pin(context);
-        SimpleDateFormat localFormat = new SimpleDateFormat("yyyy-MM-dd", Locale.US);
-        localFormat.setTimeZone(zone);
-        String localDate = localFormat.format(new Date(eventTime));
+        String localDate = CheckinDay.key(context, eventTime);
         metadata.put("quota_date", DayBoundary.key(context, eventTime));
         repositoryRecord(repositories, eventType, applicationId, eventTime, localDate,
                 zone.getID(), result, method, errorCode, metadata, dedupeKey);
@@ -150,9 +145,7 @@ public final class Phase3Telemetry {
                                   long eventTime, long focusDuration, int blocked,
                                   int success, int failed) {
         TimeZone zone = GuardClock.pin(context);
-        SimpleDateFormat localFormat = new SimpleDateFormat("yyyy-MM-dd", Locale.US);
-        localFormat.setTimeZone(zone);
-        String localDate = localFormat.format(new Date(eventTime));
+        String localDate = CheckinDay.key(context, eventTime);
         repositories.statistics().increment(localDate, zone.getID(), focusDuration, 0L,
                 blocked, success, failed, System.currentTimeMillis());
     }

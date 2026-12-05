@@ -106,6 +106,7 @@ public class CheckinActivity extends ThemedActivity {
     private static final int RC_FONT = 45;
     private static final int RC_LOVE_PHOTO = 46;
     private static final int RC_LOVE_PICK = 47;
+    private static final int RC_LOVE_MEDIA_READ = 48;
     private static final int LOVE_SOURCE_CARD = 1;
     private static final int LOVE_SOURCE_DONE = 2;
 
@@ -188,11 +189,18 @@ public class CheckinActivity extends ThemedActivity {
     private final Runnable weeklyTick = this::onWeeklyTick;
     /** 打卡页开着时，定时待办一到点就立刻重排卡组。 */
     private String todoDueSignature = "";
+    /** 卡片当前所属打卡日；待办轮询发现翻页时兜底重排，不依赖单次定时器。 */
+    private String activeDayKey = "";
     private final Runnable todoTick = new Runnable() {
         @Override
         public void run() {
             if (isFinishing() || isDestroyed()) {
                 return;
+            }
+            if (!busy && dir == DIR_NONE
+                    && !StudyStore.today(CheckinActivity.this).equals(activeDayKey)) {
+                refreshAsync();
+                scheduleWeeklyRefresh();
             }
             if (!busy && dir == DIR_NONE) {
                 String next;
@@ -241,6 +249,7 @@ public class CheckinActivity extends ThemedActivity {
     private int pendingLoveSource;
     private File pendingLovePhoto;
     private Uri pendingLoveTarget;
+    private long pendingLoveCaptureAt;
     private void cancelCardGesture(){gestureArmed=false;gestureCard=null;gestureEntry=null;dir=DIR_NONE;ui.removeCallbacks(longPress);if(vt!=null){vt.recycle();vt=null;}}
     private boolean cardTouchReady(MotionEvent event){if(card==null||busy||completionAnimation!=null||!card.isShown()||!hasWindowFocus()||card.getAlpha()<.95f||card.getWidth()==0||card.getHeight()==0)return false;
         android.graphics.Rect bounds=new android.graphics.Rect();return card.getGlobalVisibleRect(bounds)&&bounds.contains((int)event.getRawX(),(int)event.getRawY());}
@@ -1031,6 +1040,9 @@ public class CheckinActivity extends ThemedActivity {
         }
         String when = new java.text.SimpleDateFormat(T.s("M月d日 HH:mm"), T.locale())
                 .format(new java.util.Date(todo.remindAt));
+        if (todo.repeatDays > 0) {
+            return T.f("重复 · 每 %d 天 · 下次 %s", todo.repeatDays, when);
+        }
         return T.s("定时 · ") + when;
     }
 
@@ -1480,9 +1492,9 @@ public class CheckinActivity extends ThemedActivity {
     @Override
     public boolean dispatchTouchEvent(MotionEvent ev) {
         observeVisualTouchEvent(ev);
-        if(ev.getActionMasked()==MotionEvent.ACTION_DOWN){cancelCardGesture();if(!cardTouchReady(ev))return super.dispatchTouchEvent(ev);gestureArmed=true;gestureCard=card;gestureEntry=entryAt(selected);gestureDay=StudyStore.today();}
+        if(ev.getActionMasked()==MotionEvent.ACTION_DOWN){cancelCardGesture();if(!cardTouchReady(ev))return super.dispatchTouchEvent(ev);gestureArmed=true;gestureCard=card;gestureEntry=entryAt(selected);gestureDay=StudyStore.today(this);}
         else if(!gestureArmed)return super.dispatchTouchEvent(ev);
-        else if(ev.getPointerCount()>1||ev.getActionMasked()==MotionEvent.ACTION_POINTER_DOWN||card!=gestureCard||entryAt(selected)!=gestureEntry||!StudyStore.today().equals(gestureDay)){cancelCardGesture();dropPre();spring();return true;}
+        else if(ev.getPointerCount()>1||ev.getActionMasked()==MotionEvent.ACTION_POINTER_DOWN||card!=gestureCard||entryAt(selected)!=gestureEntry||!StudyStore.today(this).equals(gestureDay)){cancelCardGesture();dropPre();spring();return true;}
 
         if (vt == null) {
             vt = VelocityTracker.obtain();
@@ -2164,10 +2176,11 @@ public class CheckinActivity extends ThemedActivity {
                 }
             }
             if (ids.isEmpty()) return;
-            final boolean claimed = data.earnedToday(System.currentTimeMillis());
+            final boolean claimed = data.earnedToday(this, System.currentTimeMillis());
+            final boolean full = data.ticketLimitReached();
             TextView entry = new TextView(this);
-            entry.setText(claimed ? T.s("今天的热爱已领取") : T.s("＋ 添加热爱卡"));
-            entry.setTextColor(claimed ? text2C : look.accent());
+            entry.setText(claimed ? T.s("今天的热爱已领取") : full ? T.s("热爱券已满 3 张") : T.s("＋ 添加热爱卡"));
+            entry.setTextColor(claimed || full ? text2C : look.accent());
             entry.setTextSize(15);
             entry.setGravity(Gravity.CENTER);
             entry.setPadding(dp(24), dp(16), dp(24), dp(16));
@@ -2191,7 +2204,10 @@ public class CheckinActivity extends ThemedActivity {
             empty.addView(date);
             empty.addView(entry);
             stage.addView(empty, lp);
-            entry.setOnClickListener(v -> chooseLove(ids, labels, claimed));
+            entry.setOnClickListener(v -> {
+                if (full) { toast(T.s("热爱券最多累计 3 张，先用掉一张再领")); return; }
+                chooseLove(ids, labels, claimed);
+            });
         } catch (RuntimeException ignored) {
         }
     }
@@ -2212,6 +2228,10 @@ public class CheckinActivity extends ThemedActivity {
     private void launchLoveCamera(String id,int source){
         if(busy)return;
         if(id==null||id.isEmpty()){toast(T.s("热爱卡数据已失效"));return;}
+        if(CardStore.snapshot(this).ticketLimitReached()){
+            toast(T.s("热爱券最多累计 3 张，先用掉一张再领"));return;
+        }
+        ensureGalleryRead();
         File dir=LovePhotoProvider.dir(this);
         if(!dir.isDirectory()&&!dir.mkdirs()){toast(T.s("照片目录无法创建，请重试"));return;}
         File photo=new File(dir,java.util.UUID.randomUUID().toString()+".jpg");
@@ -2237,7 +2257,7 @@ public class CheckinActivity extends ThemedActivity {
             }
         }catch(RuntimeException ignored){}
         pendingLoveId=id;pendingLoveSource=source;pendingLovePhoto=photo;
-        pendingLoveTarget=target;busy=true;
+        pendingLoveTarget=target;pendingLoveCaptureAt=System.currentTimeMillis()/1000L;busy=true;
         LoveCaptureService.hold(this);
         try{startActivityForResult(camera,RC_LOVE_PHOTO);}
         catch(ActivityNotFoundException error){
@@ -2250,6 +2270,27 @@ public class CheckinActivity extends ThemedActivity {
             LoveCaptureService.release(this);
             toast(T.s("相机无法打开，请重试"));
         }
+    }
+
+    /** 读相册权限：兜底要按时间找刚拍的那张。设备所有者直接代授，否则走系统弹窗。 */
+    private void ensureGalleryRead(){
+        String permission=Build.VERSION.SDK_INT>=33
+                ?"android.permission.READ_MEDIA_IMAGES"
+                :"android.permission.READ_EXTERNAL_STORAGE";
+        try{
+            if(checkSelfPermission(permission)==android.content.pm.PackageManager.PERMISSION_GRANTED)
+                return;
+        }catch(Throwable ignored){return;}
+        try{
+            android.app.admin.DevicePolicyManager dpm=
+                    (android.app.admin.DevicePolicyManager)getSystemService(DEVICE_POLICY_SERVICE);
+            if(dpm!=null&&dpm.isDeviceOwnerApp(getPackageName())
+                    &&dpm.setPermissionGrantState(Guard.admin(this),getPackageName(),permission,
+                    android.app.admin.DevicePolicyManager.PERMISSION_GRANT_STATE_GRANTED))
+                return;
+        }catch(Throwable ignored){}
+        try{requestPermissions(new String[]{permission},RC_LOVE_MEDIA_READ);}
+        catch(Throwable ignored){}
     }
 
     /** API 29+ 建一个 pending 的相册项当拍照目标，相机普遍能写；写完再拷回私有目录。 */
@@ -2325,6 +2366,40 @@ public class CheckinActivity extends ThemedActivity {
 
     private void clearPendingLovePhoto(){
         pendingLoveId=null;pendingLoveSource=0;pendingLovePhoto=null;pendingLoveTarget=null;
+        pendingLoveCaptureAt=0L;
+    }
+
+    /**
+     * 有些相机完全忽略 EXTRA_OUTPUT，把照片存进自己的相册。
+     * 这里按拍照开始时间找刚新增的那张，导入后再删掉相册副本。
+     */
+    private String importNewestCameraPhoto(long sinceSeconds){
+        android.database.Cursor cursor=null;
+        try{
+            cursor=getContentResolver().query(MediaStore.Images.Media.EXTERNAL_CONTENT_URI,
+                    new String[]{MediaStore.Images.Media._ID},
+                    MediaStore.Images.Media.DATE_ADDED+" >= ?",
+                    new String[]{String.valueOf(sinceSeconds)},
+                    MediaStore.Images.Media.DATE_ADDED+" DESC");
+            if(cursor!=null&&cursor.moveToFirst()){
+                long rowId=cursor.getLong(0);
+                Uri uri=android.content.ContentUris.withAppendedId(
+                        MediaStore.Images.Media.EXTERNAL_CONTENT_URI,rowId);
+                String path=importLovePhoto(uri);
+                if(path!=null){
+                    deleteCaptureTarget(uri);
+                    android.util.Log.i(Guard.TAG,
+                            "love capture fallback: imported gallery image");
+                    return path;
+                }
+            }
+        }catch(Throwable error){
+            android.util.Log.w(Guard.TAG,"love gallery fallback failed: "
+                    +error.getClass().getSimpleName());
+        }finally{
+            if(cursor!=null)try{cursor.close();}catch(RuntimeException ignored){}
+        }
+        return null;
     }
 
     private String saveLoveThumbnail(Bitmap bitmap)throws Exception{
@@ -2432,8 +2507,10 @@ public class CheckinActivity extends ThemedActivity {
             spring();
             return;
         }
+        TodoStore.Todo next;
         try {
-            if (!TodoStore.complete(this, e.todo.id, System.currentTimeMillis())) {
+            next = TodoStore.completeOccurrence(this, e.todo.id, System.currentTimeMillis());
+            if (next == null) {
                 toast(T.s("这条待办已经处理过"));
                 refreshAsync();
                 return;
@@ -2443,11 +2520,22 @@ public class CheckinActivity extends ThemedActivity {
             spring();
             return;
         }
-        TodoReminder.cancel(this, e.todo.id);
+        boolean repeated = next.pending();
+        if (repeated) {
+            TodoReminder.schedule(this, next);
+        } else {
+            TodoReminder.cancel(this, e.todo.id);
+        }
         busy = true;
         dropPre();
         buzz(24);
-        toast(T.s("待办已完成"));
+        if (repeated) {
+            String when = new java.text.SimpleDateFormat(T.s("M月d日 HH:mm"), T.locale())
+                    .format(new java.util.Date(next.remindAt));
+            toast(T.f("已完成本次，下次 %s 继续", when));
+        } else {
+            toast(T.s("待办已完成"));
+        }
         final View completed = card;
         Runnable after = () -> {
             busy = false;
@@ -2983,7 +3071,7 @@ public class CheckinActivity extends ThemedActivity {
             if(cardResumed){toast(T.s("上一笔结果尚未确认，请稍后重试"));spring();}reconcileReceipt();return;
         }
         if(accepted==null){
-            try{accepted=StudyStore.check(this,g.id,amount,StudyStore.today());unverifiedRec=accepted;}
+            try{accepted=StudyStore.check(this,g.id,amount,StudyStore.today(this));unverifiedRec=accepted;}
             catch(RuntimeException error){if(cardResumed){toast(T.s("打卡未保存：")+error.getMessage());spring();}return;}
         }
         final StudyStore.Rec receipt=accepted;final View owner=card;final long generation=cardVisualGeneration;
@@ -3000,7 +3088,7 @@ public class CheckinActivity extends ThemedActivity {
                 unverifiedRec=null;
                 if(!result){if(cardResumed&&ownsVisual){toast(T.s("打卡未保存，当前卡片保留，请检查存储后重试"));spring();}return;}
                 syncGuard();
-                if(!StudyStore.today().equals(receipt.date)){if(cardResumed&&ownsVisual){toast(T.s("上一笔已确认，日期已变化；请刷新后再记录今天的完成量"));spring();}return;}
+                if(!StudyStore.today(this).equals(receipt.date)){if(cardResumed&&ownsVisual){toast(T.s("上一笔已确认，日期已变化；请刷新后再记录今天的完成量"));spring();}return;}
                 if(isFinishing()||isDestroyed())return;
                 completeRecord(g,amount);
                 if(cardResumed&&ownsVisual){busy=true;onSaved.run();}
@@ -3169,6 +3257,7 @@ public class CheckinActivity extends ThemedActivity {
         String keepId = current() == null ? "" : current().id;
         goals.clear();
         goals.addAll(StudyStore.uiGoals(this));
+        activeDayKey = StudyStore.today(this);
         rebuildCards();
         try {
             todoDueSignature = TodoStore.dueSignature(TodoStore.all(this), System.currentTimeMillis());
@@ -3689,6 +3778,11 @@ public class CheckinActivity extends ThemedActivity {
             name.setTextColor(look.text());
             name.setTypeface(Typeface.DEFAULT_BOLD);
             goalHead.addView(name, new LinearLayout.LayoutParams(0, -2, 1f));
+            if (g.paused) {
+                TextView pausedTag = look.sub(T.s("已暂停"));
+                pausedTag.setTextColor(look.accent());
+                goalHead.addView(pausedTag);
+            }
             TextView edit = look.sub(T.s("修改  ›"));
             edit.setTextColor(look.accent());
             goalHead.addView(edit);
@@ -3936,21 +4030,40 @@ public class CheckinActivity extends ThemedActivity {
     private void manageOne(final String id) {
         String name = id;
         String unit = "";
+        boolean paused = false;
         StudyStore.G src = StudyStore.find(this, id);
         if (src != null) {
             name = src.name;
             unit = src.unit;
+            paused = src.paused;
         }
         final String fName = name;
         final String fUnit = unit;
+        final boolean fPaused = paused;
         ThemeStore.dialog(this)
-                .setItems(new CharSequence[]{T.s("编辑"), T.s("改每次默认完成量"), T.s("删除目标…")},
+                .setItems(new CharSequence[]{T.s("编辑"), T.s("改每次默认完成量"),
+                                fPaused ? T.s("恢复目标") : T.s("暂停目标"), T.s("删除目标…")},
                         new DialogInterface.OnClickListener() {
                     public void onClick(DialogInterface d, int w) {
                         if (w == 0) {
                             askGoal(StudyStore.find(CheckinActivity.this, id));
                         } else if (w == 1) {
                             askDefaultAmount(id, fName, fUnit);
+                        } else if (w == 2) {
+                            if (!TimeWindow.canEdit(CheckinActivity.this)) {
+                                toast(String.format(T.s("暂停 / 恢复目标只能在调整时段 %s 内进行"),
+                                        TimeWindow.label(CheckinActivity.this)));
+                                return;
+                            }
+                            boolean next = !fPaused;
+                            if (StudyStore.setPaused(CheckinActivity.this, id, next)) {
+                                refreshAsync();
+                                reopenManage();
+                                toast(next ? T.s("已暂停目标，不再计入今日待打卡")
+                                        : T.s("已恢复目标"));
+                            } else {
+                                toast(T.s("目标状态保存失败，请重试"));
+                            }
                         } else {
                             final AlertDialog confirm = ThemeStore.dialog(CheckinActivity.this)
                                     .setTitle(T.s("删除目标？"))
@@ -4127,7 +4240,7 @@ public class CheckinActivity extends ThemedActivity {
                             i.addCategory(Intent.CATEGORY_OPENABLE);
                             i.setType("application/json");
                             i.putExtra(Intent.EXTRA_TITLE,
-                                    "afs-study-" + StudyStore.today() + ".json");
+                                    "afs-study-" + StudyStore.today(CheckinActivity.this) + ".json");
                             startActivityForResult(i, RC_EXPORT);
                         } else {
                             Intent i = new Intent(Intent.ACTION_OPEN_DOCUMENT);
@@ -4148,7 +4261,7 @@ public class CheckinActivity extends ThemedActivity {
         super.onActivityResult(req, res, data);
         if(req==RC_LOVE_PHOTO){
             String id=pendingLoveId;int source=pendingLoveSource;File photo=pendingLovePhoto;
-            Uri target=pendingLoveTarget;
+            Uri target=pendingLoveTarget;long capturedAt=pendingLoveCaptureAt;
             clearPendingLovePhoto();
             LoveCaptureService.release(this);
             String photoPath=null;
@@ -4159,6 +4272,19 @@ public class CheckinActivity extends ThemedActivity {
                 // 写盘就变成"没有拿到照片"。
                 if(photoPath!=null)deleteCaptureTarget(target);
                 else finalizeCaptureTarget(target);
+            }
+            // 有些相机完全无视 EXTRA_OUTPUT，把图丢进自己的相册目录，
+            // 回传的 data 也是空。这里按拍照开始时间把刚新增的那张捞回来。
+            if(photoPath==null&&capturedAt>0L){
+                long since=Math.max(0L,capturedAt-5L);
+                for(int attempt=0;attempt<3&&photoPath==null;attempt++){
+                    photoPath=importNewestCameraPhoto(since);
+                    if(photoPath!=null)break;
+                    try{Thread.sleep(300L);}
+                    catch(InterruptedException stopped){
+                        Thread.currentThread().interrupt();break;
+                    }
+                }
             }
             if(photoPath==null&&data!=null){
                 Bitmap thumbnail=data.getParcelableExtra("data");
@@ -4303,6 +4429,7 @@ public class CheckinActivity extends ThemedActivity {
             cards.add(new Entry(Entry.TABOO, s, null, -1));
         }
         for (int i = 0; i < goals.size(); i++) {
+            if (goals.get(i).paused) continue;   // 暂停的目标不出现卡，也不催打卡
             cards.add(new Entry(Entry.GOAL, null, goals.get(i), i));
         }
         try {
@@ -4361,7 +4488,7 @@ public class CheckinActivity extends ThemedActivity {
         if (e.type == Entry.MEMORY) return memoryProgress.complete();
         if (e.type == Entry.QUIZ) return quizProgress.complete();
         if (e.type == Entry.SUMMARY) return e.summary.complete;
-        if (e.type == Entry.LOVE) return cardData!=null&&cardData.claimed(e.love.optString("id"),System.currentTimeMillis());
+        if (e.type == Entry.LOVE) return cardData!=null&&cardData.claimed(this,e.love.optString("id"),System.currentTimeMillis());
         if (e.type == Entry.TODO) return e.todo == null || !e.todo.pending();
         return e.goal != null && e.goal.hit();
     }
@@ -4377,7 +4504,7 @@ public class CheckinActivity extends ThemedActivity {
         if (e.type == Entry.MEMORY) return memoryProgress.complete();
         if (e.type == Entry.QUIZ) return quizProgress.complete();
         if (e.type == Entry.SUMMARY) return e.summary.complete;
-        if (e.type == Entry.LOVE) return cardData!=null&&cardData.earnedToday(System.currentTimeMillis());
+        if (e.type == Entry.LOVE) return cardData!=null&&cardData.earnedToday(this,System.currentTimeMillis());
         if (e.type == Entry.TODO) return e.todo == null || !e.todo.pending();
         return e.goal != null && (e.goal.hit()
                 || (e.goal.downTaboo && StudyStore.downHandledToday(this, e.goal.id)));
@@ -4396,11 +4523,9 @@ public class CheckinActivity extends ThemedActivity {
 
     private void scheduleWeeklyRefresh() {
         ui.removeCallbacks(weeklyTick);
-        Calendar next = Calendar.getInstance();
-        next.add(Calendar.DAY_OF_MONTH, 1);
-        next.set(Calendar.HOUR_OF_DAY, 0); next.set(Calendar.MINUTE, 0);
-        next.set(Calendar.SECOND, 0); next.set(Calendar.MILLISECOND, 0);
-        long delay = next.getTimeInMillis() - System.currentTimeMillis();
+        // 跟随「每日重置时间」（默认 23:00），不要再固定到自然零点。
+        long next = CheckinDay.nextResetMs(this, GuardClock.now(this).getTimeInMillis());
+        long delay = next - System.currentTimeMillis();
         ui.postDelayed(weeklyTick, Math.max(1000L, delay));
     }
 
@@ -4445,13 +4570,13 @@ public class CheckinActivity extends ThemedActivity {
         return StudyGate.tabooDeclinedOn(this, name, dayStartMs(now), dayEndMs(now));
     }
 
-    /** 本地零点：禁忌卡的"每天"就是从这儿翻页的。 */
-    private static long dayStartMs(long now) {
-        return StudyGate.dayStartMs(now);
+    /** 打卡日界：跟随「每日重置时间」，禁忌卡的"每天"从这里翻页。 */
+    private long dayStartMs(long now) {
+        return StudyGate.dayStartMs(this, now);
     }
 
-    private static long dayEndMs(long now) {
-        return StudyGate.dayEndMs(now);
+    private long dayEndMs(long now) {
+        return StudyGate.dayEndMs(this, now);
     }
 
     private int pending() {

@@ -850,6 +850,16 @@ public final class Guard {
             } catch (Throwable ignored) {
             }
         }
+        // ★ 热爱卡拍照兜底：部分相机无视 EXTRA_OUTPUT，把图写进自己的相册目录，
+        //   只有读到 MediaStore 才能把刚拍的那张捞回来。
+        try {
+            d.setPermissionGrantState(a, ctx.getPackageName(),
+                    Build.VERSION.SDK_INT >= 33
+                            ? "android.permission.READ_MEDIA_IMAGES"
+                            : "android.permission.READ_EXTERNAL_STORAGE",
+                    DevicePolicyManager.PERMISSION_GRANT_STATE_GRANTED);
+        } catch (Throwable ignored) {
+        }
     }
 
     private static void clear(DevicePolicyManager d, ComponentName a, String restriction) {

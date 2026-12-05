@@ -18,14 +18,15 @@ import com.afs.guard.data.DataRecords;
 public class StatsActivity extends ThemedActivity {
     private Ui ui;private LinearLayout body,pc;private ScrollView scroll;
     private ScreenUsageData data=new ScreenUsageData();
-    private String period="day",date=new java.text.SimpleDateFormat("yyyy-MM-dd",Locale.US).format(new Date());
+    private String period="day",date="";
     private boolean destroyed,loading,expanded;private String error="";
     private DataRecords.DailyStatRecord phase3Today;
     private List<DataRecords.DailyStatRecord> phase3Week=Collections.emptyList();
     private boolean phase3Loaded;private String phase3Error="";
     private final java.util.concurrent.ExecutorService worker=java.util.concurrent.Executors.newSingleThreadExecutor();
     @Override protected void onCreate(Bundle state){super.onCreate(state);ui=new Ui(this);
-        if(state!=null){period=state.getString("period","day");date=state.getString("date",date);}
+        if(state!=null){period=state.getString("period","day");date=state.getString("date","");}
+        if(date==null||date.isEmpty())date=CheckinDay.today(this);
         render();
     }
     @Override protected void onResume(){super.onResume();if(ui!=null)refresh();}
@@ -54,9 +55,11 @@ public class StatsActivity extends ThemedActivity {
         TimeZone zone=GuardClock.pin(this);
         java.text.SimpleDateFormat format=new java.text.SimpleDateFormat("yyyy-MM-dd",Locale.US);
         format.setTimeZone(zone);
-        Calendar end=Calendar.getInstance(zone);
-        String today=format.format(end.getTime());
-        Calendar start=(Calendar)end.clone();start.add(Calendar.DAY_OF_YEAR,-6);
+        long now=GuardClock.now(this).getTimeInMillis();
+        String today=CheckinDay.key(this,now);
+        Calendar start=Calendar.getInstance(zone);
+        start.setTimeInMillis(CheckinDay.startMs(this,now));
+        start.add(Calendar.DAY_OF_YEAR,-6);
         AfsRepositories repositories=AfsRepositories.get(this);
         phase3Today=repositories.statistics().forDay(today,zone.getID());
         phase3Week=repositories.statistics().range(format.format(start.getTime()),today,zone.getID());
@@ -71,6 +74,7 @@ public class StatsActivity extends ThemedActivity {
         int y=scroll==null?0:scroll.getScrollY();scroll=new ScrollView(this);ui.page(scroll);
         body=new LinearLayout(this);body.setOrientation(LinearLayout.VERTICAL);body.setPadding(ui.dp(20),ui.dp(24),ui.dp(20),ui.dp(32));scroll.addView(body);setContentView(scroll);
         body.addView(action(T.s("返回"),this::finish));body.addView(ui.title(T.s("屏幕使用统计")));
+        note(body,T.f("统计周期：%s 起（24 小时）",CheckinDay.label(this)));
         renderPhase3();
         if(!BuiltInPluginStore.enabled(this,"usage-stats")){note(body,T.s("插件已停用"));return;}
         note(body,T.s("手机应用使用时长 · 娱乐占比 · 电脑端"));
@@ -89,7 +93,7 @@ public class StatsActivity extends ThemedActivity {
         TextView figure=text(loading&&values.isEmpty()?"—":duration(ScreenUsageData.total(values)),32,ui.text());SwissTypography.role(figure,SwissTypography.Role.NUMBER);summary.addView(figure);
         note(summary,T.f("娱乐占比 %d%%",ScreenUsageData.percent(values,fun)));
         if("total".equals(period))note(summary,data.yearKeys().isEmpty()?T.s("暂无可读取的历史"):T.f("累计覆盖年份：%s",android.text.TextUtils.join("、",data.yearKeys())));
-        note(summary,T.s("历史取决于系统留存；已有数据会持续归档。日、月、年统计按自然日历计算"));
+        note(summary,T.s("历史取决于系统留存；已有数据会持续归档。日、月、年统计按自定义统计周期计算"));
         String first=data.firstDay("total".equals(period)?"":key());if(!"day".equals(period)&&!first.isEmpty())note(summary,T.f("逐日明细：%s 起",first));
         summary.addView(action(T.s("自定义娱乐应用"),this::editEntertainment));
         LinearLayout ranking=card(T.s("应用使用排行"));
@@ -99,7 +103,8 @@ public class StatsActivity extends ThemedActivity {
         for(int i=0;i<visible;i++){Map.Entry<String,Long> item=rows.get(i);row(ranking,(i+1)+". "+label(item.getKey()),duration(item.getValue()));}
         if(rows.size()>15)ranking.addView(action(expanded?T.s("收起"):T.f("展开其余 %d 个应用",rows.size()-15),()->{expanded=!expanded;render();}));
         LinearLayout trend=card(T.s("近 7 天娱乐占比"));note(trend,T.s("按你选择的娱乐应用计算，占全部手机应用前台时长的比例"));
-        for(int i=6;i>=0;i--){Calendar day=Calendar.getInstance();day.add(Calendar.DAY_OF_YEAR,-i);String k=new java.text.SimpleDateFormat("yyyy-MM-dd",Locale.US).format(day.getTime());Map<String,Long> daily=data.period("day",k);row(trend,k.substring(5),daily.isEmpty()?"—":ScreenUsageData.percent(daily,fun)+"%");}
+        Calendar trendEnd=Calendar.getInstance(GuardClock.pin(this));trendEnd.setTimeInMillis(CheckinDay.startMs(this,trendEnd.getTimeInMillis()));
+        for(int i=6;i>=0;i--){Calendar day=(Calendar)trendEnd.clone();day.add(Calendar.DAY_OF_YEAR,-i);String k=new java.text.SimpleDateFormat("yyyy-MM-dd",Locale.US).format(day.getTime());Map<String,Long> daily=data.period("day",k);row(trend,k.substring(5),daily.isEmpty()?"—":ScreenUsageData.percent(daily,fun)+"%");}
         LinearLayout game=card(T.s("游戏时长"));long gameMs=0;for(String pkg:values.keySet())try{if(ScreenUsageStore.isGame(getPackageManager().getApplicationInfo(pkg,0)))gameMs+=values.get(pkg);}catch(PackageManager.NameNotFoundException ignored){}note(game,duration(gameMs));
         pc=card(T.s("电脑端"));renderPc();
         body.addView(action(T.s("刷新"),()->{refresh();}),ui.gap(12));

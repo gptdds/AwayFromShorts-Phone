@@ -3285,3 +3285,37 @@ AI 调整协议	AI adjustment protocol
 已关闭 · %s 自动开启	Off · turns on automatically at %s
 关闭后会立即解除应用冻结、使用限额、学习联动、断网、页面拦截、锁机和亮屏灰度；调整时段会清零。全部规则与名单都会保留，15 分钟后自动重新开启。	Turning it off lifts app freezes, usage limits, study linkage, network and page blocking, lock and grayscale immediately; the adjustment window is cleared. All rules and lists are kept, and the switch turns back on automatically after 15 minutes.
 总开关已关闭，调整时段已清零；规则和名单已保留，15 分钟后自动重新开启	Master switch off, adjustment window cleared; rules and lists kept, and it turns back on automatically after 15 minutes
+
+已暂停	Paused 暂停目标	Pause goal 恢复目标	Resume goal 已暂停目标，不再计入今日待打卡	Goal paused — no longer counts toward today's pending check-ins 已恢复目标	Goal resumed 目标状态保存失败，请重试	Could not save the goal state. Try again. 暂停 / 恢复目标只能在调整时段 %s 内进行	Pausing or resuming goals is only available during the adjustment window %s.
+
+打卡重置时间	Check-in reset time 打卡重置时间已改为 	Check-in reset time changed to  每天到这个时刻，打卡进度翻到新的一天；已写好的日期不会被改写。	At this time each day the check-in day rolls over; dates already recorded stay unchanged. 每日 %02d:%02d	Daily %02d:%02d
+统计周期：%s 起（24 小时）	Statistics cycle: 24 hours from %s
+历史取决于系统留存；已有数据会持续归档。日、月、年统计按自定义统计周期计算	History depends on system retention; existing data keeps being archived. Daily, monthly and yearly statistics use the custom statistics cycle.
+打卡与统计重置时间	Check-in and statistics reset time
+打卡与统计重置时间已改为 	Check-in and statistics reset time changed to  
+每天到这个时刻，打卡、番茄钟、屏幕使用和本地统计一起翻到新的一天；已写好的日期不会被改写。	At this time each day, check-ins, pomodoro, screen usage and local statistics all roll over together; dates already recorded stay unchanged.
+间隔日期提醒	Repeat reminder
+不重复	No repeat
+天数	Days
+每 %d 天	Every %d days
+重复待办	Repeating to-do
+每 %d 天 · 下次 %s	Every %d days · next %s
+重复 · 每 %d 天 · 下次 %s	Repeats · every %d days · next %s
+已完成本次，下次 %s 继续	This occurrence is done; next on %s
+重复提醒需要先设置第一次提醒时间	Set the first reminder time before enabling a repeat
+只设置间隔天数，完成后自动排下一次；不重复就留空。	Set only the interval in days; completing it schedules the next one. Leave it empty for no repeat.
+请输入 0–%d 天	Enter a number of days from 0 to %d
+每日重置时间	Daily reset time
+每日重置时间已改为 	Daily reset time changed to 
+每天到这个时刻，打卡、番茄钟、屏幕使用、本地统计和时间限额一起翻到新的一天；已写好的日期不会被改写。	At this time each day, check-ins, pomodoro, screen usage, local statistics and time limits all roll over together; dates already recorded stay unchanged.
+
+天	Day
+常用	Common
+例如 3	e.g. 3
+热爱券最多累计 3 张，先用掉一张再领	Love tickets cap at 3; spend one before claiming another
+热爱券已满 3 张	3 love tickets saved
+ 最多累计 3 张，未使用 	 Max 3 saved, unused 
+今天已经用过一张热爱券，明天再兑换	One love ticket per day; come back tomorrow
+本周已经用满 3 张热爱券，下周再兑换	Weekly love-ticket limit reached; come back next week
+ 一周最多用 	 Max per week: 
+ 张，本周已用 	 , used this week: 

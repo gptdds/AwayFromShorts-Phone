@@ -966,7 +966,7 @@ public final class StudyGate {
         return tabooPendingOn(sp.getString("items", "[]"),
                 sp.getString(K_TABOO_LOG, "[]"),
                 sp.getString(K_TABOO_DECLINED, "{}"),
-                dayStartMs(now), dayEndMs(now));
+                dayStartMs(c, now), dayEndMs(c, now));
     }
 
     /** 纯判定（离线可测）：[from, to) 内还有几张禁忌卡没答。 */
@@ -982,7 +982,19 @@ public final class StudyGate {
         return n;
     }
 
-    /** 本地零点（禁忌卡的"每天"从这儿翻页）。 */
+    /**
+     * 打卡日界（跟随「每日重置时间」，默认 23:00）：禁忌卡的"每天"从这里翻页。
+     * 必须带 Context，不能再退回自然零点，否则打卡日翻页后会在 0 点又重来一次。
+     */
+    static long dayStartMs(Context c, long now) {
+        return c == null ? dayStartMs(now) : CheckinDay.startMs(c, now);
+    }
+
+    static long dayEndMs(Context c, long now) {
+        return c == null ? dayEndMs(now) : CheckinDay.nextResetMs(c, now);
+    }
+
+    /** 旧的自然零点：只保留给离线测试/兼容调用，生产路径请用带 Context 的版本。 */
     static long dayStartMs(long now) {
         Calendar c = Calendar.getInstance();
         c.setTimeInMillis(now);

@@ -139,7 +139,8 @@ public class CardManagementActivity extends ThemedActivity {
         LinearLayout wallet=card();wallet.addView(ui.title(available+T.s(" 张可用券")));
         rewardRemaining=dynamicHint(wallet,"reward_remaining");
         refreshRewardSummary();
-        hint(wallet,T.s("每张卡各自攒券；领取满 24 小时后才能使用，用一张即可解冻所有应用的时段冻结和使用限额，持续该卡设定的分钟数。")+(waiting>0?T.s(" 当前待解锁 ")+waiting+T.s(" 张。"):""));
+        String today=CheckinDay.key(this,nowMs);
+        hint(wallet,T.s("每张卡各自攒券；领取满 24 小时后才能使用，用一张即可解冻所有应用的时段冻结和使用限额，持续该卡设定的分钟数。")+(waiting>0?T.s(" 当前待解锁 ")+waiting+T.s(" 张。"):"")+T.s(" 最多累计 3 张，未使用 ")+data.tickets()+T.s(" 张。")+T.s(" 一周最多用 ")+CardData.MAX_WEEKLY_TICKETS+T.s(" 张，本周已用 ")+data.usedInWeek(data.weekKey(today))+T.s(" 张。"));
         TextView use=button(body,T.s("使用一张热爱卡"),true,()->useTicket());use.setTag("reward_use");
         button(body,T.s("＋ 创建热爱卡"),true,()->editLove(null));
         int count=0;for(int i=0;i<data.love().length();i++){JSONObject c=data.love().optJSONObject(i);if(c.optBoolean("archived"))continue;count++;
@@ -258,6 +259,11 @@ public class CardManagementActivity extends ThemedActivity {
     /** 用一张券：选一张有券的卡，扣一张并立刻让守卫重算时段与额度解冻；不检查学习目标。 */
     private void useTicket(){
         long nowMs=GuardClock.now(this).getTimeInMillis();CardData data=CardStore.snapshot(this);
+        String today=CheckinDay.key(this,nowMs);
+        if(data.usedOn(today)){toast(T.s("今天已经用过一张热爱券，明天再兑换"));return;}
+        if(data.usedInWeek(data.weekKey(today))>=CardData.MAX_WEEKLY_TICKETS){
+            toast(T.s("本周已经用满 3 张热爱券，下周再兑换"));return;
+        }
         List<String> ids=new ArrayList<>(),labels=new ArrayList<>();int waiting=0;
         for(int i=0;i<data.love().length();i++){JSONObject c=data.love().optJSONObject(i);if(c==null||c.optBoolean("archived"))continue;
             String id=c.optString("id");int n=data.availableTickets(id,nowMs);waiting+=data.waitingTickets(id,nowMs);if(n<=0)continue;

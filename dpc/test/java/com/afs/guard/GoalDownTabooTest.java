@@ -71,6 +71,15 @@ final class GoalDownTabooTest {
         ok(StudyStore.downHandledOn(handled, "g2", now - 1000, now + 1000)
                 && !written.has("recs"), "下滑处理与打卡记录分离");
 
+        /* 6. 暂停字段：旧目标默认不暂停，开启后写盘再读回仍是暂停 */
+        ok(!old.paused, "旧目标默认未暂停");
+        goal.paused = true;
+        JSONObject pausedJson = StudyStore.goalJson(goal);
+        ok(pausedJson.optBoolean("paused", false), "paused 写入 JSON");
+        ok(StudyStore.goalFrom(pausedJson).paused, "paused 往返保持暂停");
+        goal.paused = false;
+        ok(!StudyStore.goalFrom(StudyStore.goalJson(goal)).paused, "恢复后往返关闭");
+
         System.out.println("Goal down-taboo: " + checks + " checks passed");
     }
 }

@@ -42,7 +42,7 @@ public final class CardStore {
         if(photoPath==null||photoPath.trim().isEmpty())throw new IllegalArgumentException(T.s("先拍一张照片才能领取热爱卡"));
         File photo=new File(photoPath);
         if(!photo.isFile()||photo.length()<=0L)throw new IllegalArgumentException(T.s("照片没有保存成功，请重拍"));
-        CardData next=snapshot(c);boolean changed=next.claim(id,System.currentTimeMillis(),photo.getAbsolutePath());if(changed)commit(c,next);return changed;
+        CardData next=snapshot(c);boolean changed=next.claim(c,id,System.currentTimeMillis(),photo.getAbsolutePath());if(changed)commit(c,next);return changed;
     }
     public static synchronized long rewardUntil(Context c,long now){try{return data(c).rewardUntil(now);}catch(RuntimeException e){return 0;}}
     /** Rewards stay unbound unless the user enables them in learning-link bindings. */
@@ -54,7 +54,7 @@ public final class CardStore {
         Calendar now=GuardClock.now(c);
         if(!canUse(c,now))throw new IllegalStateException(T.s("今日学习目标未完成，奖励卡暂不能使用"));
         long stamp=now.getTimeInMillis();
-        CardData next=snapshot(c);int minutes=next.use(cardId,stamp);
+        CardData next=snapshot(c);int minutes=next.use(cardId,stamp,CheckinDay.key(c,stamp));
         if(minutes>0)commit(c,next);
         else if(next.waitingTickets(cardId,stamp)>0)throw new IllegalStateException(T.s("热爱券领取满 24 小时后才能使用"));
         return minutes;

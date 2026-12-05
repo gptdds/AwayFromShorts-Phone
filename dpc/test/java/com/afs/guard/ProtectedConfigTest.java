@@ -71,6 +71,8 @@ final class ProtectedConfigTest {
                 "screen-on usage is runtime");
         ok(ProtectedConfig.allows("afs_day_boundary", "reset_hour"),
                 "day boundary is protected");
+        ok(ProtectedConfig.allows("afs_checkin_day", "hour"),
+                "check-in and statistics boundary is protected");
         ok(ProtectedConfig.allows("afs_alert", "freeze_warn_on"),
                 "freeze warning is protected");
 

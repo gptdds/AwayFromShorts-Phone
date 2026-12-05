@@ -66,6 +66,8 @@ public final class StudyStore {
         public boolean archived;
         /** 下滑这张目标卡时，执行禁忌卡认领的惩罚效果。 */
         public boolean downTaboo;
+        /** 暂停目标：不计今日待打卡，不进学习联动闸门（和电脑版同义）。 */
+        public boolean paused;
     }
 
     /** 一笔打卡。 */
@@ -208,6 +210,7 @@ public final class StudyStore {
         g.importDate = o.optString("importDate", "");
         g.archived = o.optBoolean("archived", false);
         g.downTaboo = o.optBoolean("downTaboo", true);
+        g.paused = o.optBoolean("paused", false);
         return g;
     }
 
@@ -303,6 +306,36 @@ public final class StudyStore {
         }
     }
 
+    /** 暂停 / 恢复目标。暂停后不催打卡、不进学习联动闸门（和电脑版同义）。 */
+    public static boolean setPaused(Context c, String id, boolean paused) {
+        if (id == null || id.isEmpty()) {
+            return false;
+        }
+        synchronized (LOCK) {
+            JSONObject db = load(c);
+            JSONArray arr = db.optJSONArray("goals");
+            if (arr == null) {
+                return false;
+            }
+            for (int i = 0; i < arr.length(); i++) {
+                JSONObject o = arr.optJSONObject(i);
+                if (o == null || !id.equals(o.optString("id", ""))) {
+                    continue;
+                }
+                try {
+                    o.put("paused", paused);
+                } catch (Throwable ignored) {
+                    return false;
+                }
+                replace(arr, i, o);
+                save(c, db);
+                invalidate(c);
+                return true;
+            }
+        }
+        return false;
+    }
+
     static JSONObject goalJson(G g) {
         JSONObject o = new JSONObject();
         try {
@@ -316,6 +349,7 @@ public final class StudyStore {
             o.put("importDate", g.importDate == null ? "" : g.importDate);
             o.put("archived", g.archived);
             o.put("downTaboo", g.downTaboo);
+            o.put("paused", g.paused);
         } catch (Throwable ignored) {
         }
         return o;
@@ -459,7 +493,7 @@ public final class StudyStore {
         Rec r = new Rec();
         r.id = "r" + System.currentTimeMillis() + "_" + (int) (Math.random() * 1000);
         r.goalId = goalId;
-        r.date = (date == null || date.isEmpty()) ? today() : date;
+        r.date = (date == null || date.isEmpty()) ? today(c) : date;
         r.amount = amount;
         r.ts = System.currentTimeMillis();
 
@@ -494,7 +528,7 @@ public final class StudyStore {
             JSONArray arr = db.optJSONArray("recs");
             JSONArray keep = new JSONArray();
             boolean removed = false;
-            String currentDate = today();
+            String currentDate = today(c);
             for (int i = 0; i < arr.length(); i++) {
                 JSONObject o = arr.optJSONObject(i);
                 if (o == null) continue;
@@ -536,12 +570,37 @@ public final class StudyStore {
         return sum;
     }
 
-    /** 某目标某天是否算「已打过」：本机有那天的记录，或（导入当天且导入时 PC 说已打）。 */
-    private static boolean hitToday(List<Rec> all, G g, String d) {
-        if (doneOn(all, g.id, d) > 0) {
+    /**
+     * 某目标这个打卡日是否算「已打过」。
+     *
+     * <p>按记录时间是否落在当前 {@link CheckinDay} 窗口里判断，而不是只比对日期标签：
+     * 日界从 00:00 改到 23:00 后，同一个日期标签会被两个不同的窗口复用，只比标签
+     * 会把白天那笔记录误算进新的一天。逐条比时间戳可以立刻生效，也不用改写旧记录。</p>
+     */
+    private static boolean hitToday(Context c, List<Rec> all, G g, String d) {
+        long now = GuardClock.now(c).getTimeInMillis();
+        long from = CheckinDay.startMs(c, now);
+        long to = CheckinDay.nextResetMs(c, now);
+        if (hitInWindow(all, g.id, from, to)) {
             return true;
         }
         return g.hitAtImport && d.equals(g.importDate);
+    }
+
+    /** [from, to) 内该目标是否有过一笔有效打卡。 */
+    private static boolean hitInWindow(List<Rec> all, String goalId, long from, long to) {
+        for (Rec r : all) {
+            if (r != null && goalId.equals(r.goalId)
+                    && r.amount > 0 && hitInWindow(r.ts, from, to)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /** 纯判定（离线可测）：这个时间戳是否落在当前打卡窗口 [from, to) 里。 */
+    static boolean hitInWindow(long recordTs, long from, long to) {
+        return recordTs >= from && recordTs < to;
     }
 
     /* ==================== 派生值 ==================== */
@@ -589,14 +648,17 @@ public final class StudyStore {
      */
     public static int pendingToday(Context c) {
         List<Rec> all = recs(c);
-        String d = today();
+        String d = today(c);
         int n = 0;
         for (G g : goals(c)) {
+            if (g.paused) {
+                continue;   // 暂停的目标不催打卡（电脑版同一口径）
+            }
             double done = g.base + sumOf(all, g.id);
             if (done >= g.total) {
                 continue;   // 总量做完的不数
             }
-            if (!hitToday(all, g, d)) {
+            if (!hitToday(c, all, g, d)) {
                 n++;
             }
         }
@@ -610,10 +672,12 @@ public final class StudyStore {
      */
     public static long lastHitToday(Context c) {
         List<Rec> all = recs(c);
-        String d = today();
+        long now = GuardClock.now(c).getTimeInMillis();
+        long from = CheckinDay.startMs(c, now);
+        long to = CheckinDay.nextResetMs(c, now);
         long max = 0;
         for (Rec r : all) {
-            if (r != null && d.equals(r.date)) {
+            if (r != null && r.amount > 0 && r.ts >= from && r.ts < to) {
                 max = Math.max(max, r.ts);
             }
         }
@@ -640,7 +704,7 @@ public final class StudyStore {
      */
     public static List<Goal> uiGoals(Context c) {
         List<Rec> all = recs(c);
-        String d = today();
+        String d = today(c);
         List<Goal> out = new ArrayList<>();
         for (G g : goals(c)) {
             Goal u = new Goal();
@@ -649,10 +713,11 @@ public final class StudyStore {
             u.unit = g.unit;
             u.total = g.total;
             u.done = g.base + sumOf(all, g.id);
-            u.todayHit = hitToday(all, g, d);
+            u.todayHit = hitToday(c, all, g, d);
             u.localHit = u.todayHit;
             u.suggest = suggest(g, u.done);
             u.downTaboo = g.downTaboo;
+            u.paused = g.paused;
             out.add(u);
         }
         // 没打的排前面，其次按建议量从少到多 —— 先打最容易补上的那个
@@ -677,7 +742,7 @@ public final class StudyStore {
      */
     public static String snapshotJson(Context c) {
         int pending = pendingToday(c);
-        String d = today();
+        String d = today(c);
         StringBuilder sb = new StringBuilder(256);
         sb.append("{\"enabled\":true");
         sb.append(",\"start\":\"").append(spanStart(c)).append('"');
@@ -750,7 +815,7 @@ public final class StudyStore {
                 }
                 g.due = plusDays(30);
                 g.hitAtImport = x.optBoolean("todayHit", false);
-                g.importDate = today();
+                g.importDate = today(c);
                 upsertQuiet(c, g);
                 n++;
             }
@@ -886,6 +951,11 @@ public final class StudyStore {
         return new SimpleDateFormat("yyyy-MM-dd", Locale.US).format(new Date());
     }
 
+    /** 打卡日期：按用户设置的打卡日界翻页（默认 23:00）。 */
+    public static String today(Context c) {
+        return CheckinDay.today(c);
+    }
+
     private static String stamp() {
         return new SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.US).format(new Date());
     }
@@ -947,7 +1017,8 @@ public final class StudyStore {
     static boolean downHandledToday(Context c, String goalId) {
         long now = System.currentTimeMillis();
         return downHandledOn(c.getSharedPreferences(DOWN_SP, Context.MODE_PRIVATE)
-                .getString(DOWN_KEY, "{}"), goalId, StudyGate.dayStartMs(now), StudyGate.dayEndMs(now));
+                .getString(DOWN_KEY, "{}"), goalId,
+                StudyGate.dayStartMs(c, now), StudyGate.dayEndMs(c, now));
     }
 
     /** 数据变了：让闸门下一拍就用新数据重判（不再等 10 分钟节流）。 */

@@ -16,7 +16,9 @@ final class ScreenUsageData {
         read(root.optJSONObject("years"),years,"\\d{4}");
         // Earlier preview assigned OEM buckets to their start date. Rebuild
         // these day/month views from calendar boundaries and retain year history.
-        if(root.optInt("calendar",0)!=2){days.clear();months.clear();}
+        // Calendar v3 merges usage by the configurable 24-hour statistics window
+        // (default 23:00), not by natural midnight.
+        if(root.optInt("calendar",0)!=3){days.clear();months.clear();}
         JSONObject names=root.optJSONObject("labels");
         if(names!=null)for(Iterator<String> it=names.keys();it.hasNext();){String p=it.next();labels.put(p,names.optString(p,p));}
     }
@@ -59,7 +61,7 @@ final class ScreenUsageData {
     String firstDay(String prefix){for(String d:days.keySet())if(d.startsWith(prefix))return d;return "";}
     String lastDay(){String last="";for(String d:days.keySet())last=d;return last;}
     String json()throws Exception{
-        return new JSONObject().put("version",1).put("calendar",2).put("days",new JSONObject(days)).put("months",new JSONObject(months)).put("years",new JSONObject(years)).put("labels",new JSONObject(labels)).toString();
+        return new JSONObject().put("version",1).put("calendar",3).put("days",new JSONObject(days)).put("months",new JSONObject(months)).put("years",new JSONObject(years)).put("labels",new JSONObject(labels)).toString();
     }
     static long total(Map<String,Long> values){long n=0;for(long v:values.values())n=Math.addExact(n,v);return n;}
     static int percent(Map<String,Long> values,Set<String> entertainment){long all=total(values),fun=0;for(String p:entertainment)if(values.containsKey(p))fun+=values.get(p);return all<=0?0:(int)Math.round(100.0*fun/all);}

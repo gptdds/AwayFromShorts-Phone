@@ -15,7 +15,6 @@ import com.afs.guard.data.DataRecords;
 
 import java.text.SimpleDateFormat;
 import java.util.Calendar;
-import java.util.Date;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
@@ -56,9 +55,7 @@ public final class PomodoroStatsActivity extends ThemedActivity {
         worker.execute(() -> {
             try {
                 TimeZone zone = GuardClock.pin(this);
-                SimpleDateFormat format = new SimpleDateFormat("yyyy-MM-dd", Locale.US);
-                format.setTimeZone(zone);
-                String day = format.format(new Date());
+                String day = CheckinDay.today(this);
                 AfsRepositories repositories = AfsRepositories.get(this);
                 List<DataRecords.DailyStatRecord> rows =
                         repositories.statistics().range("2000-01-01", day, zone.getID());
@@ -98,6 +95,7 @@ public final class PomodoroStatsActivity extends ThemedActivity {
         body.addView(action(T.s("返回"), this::finish));
         body.addView(ui.title(T.s("番茄钟使用统计")));
         body.addView(note(T.s("只统计专注阶段，不含休息时间；数据来自本机每日统计")));
+        body.addView(note(T.f("统计周期：%s 起（24 小时）", CheckinDay.label(this))));
 
         if (loading) {
             body.addView(note(T.s("正在读取统计…")));
@@ -139,6 +137,7 @@ public final class PomodoroStatsActivity extends ThemedActivity {
         java.util.List<String> dayLabels = new java.util.ArrayList<>();
         java.util.List<Long> dayValues = new java.util.ArrayList<>();
         Calendar cursor = Calendar.getInstance(GuardClock.pin(this));
+        cursor.setTimeInMillis(CheckinDay.startMs(this, cursor.getTimeInMillis()));
         cursor.add(Calendar.DAY_OF_YEAR, -6);
         SimpleDateFormat key = new SimpleDateFormat("yyyy-MM-dd", Locale.US);
         key.setTimeZone(GuardClock.pin(this));

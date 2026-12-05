@@ -18,6 +18,7 @@ public final class QuizStore {
     static synchronized void setTestFile(File file){testFile=file;cache=null;path=null;}
     private static AtomicFile file(Context c) {return new AtomicFile(testFile!=null?testFile:new File(c.getFilesDir(),"quiz-v1.json"));}
     private static QuizData data(Context c) {
+        CheckinDay.prime(c);
         String p=c.getFilesDir().getAbsolutePath();
         if(cache==null||!p.equals(path)) {
             AtomicFile f=file(c);
@@ -38,7 +39,7 @@ public final class QuizStore {
         return new QuizData(data(c).db.toString());
     }
     static synchronized int completedToday(Context c) {
-        return data(c).stats(StudyStore.today())[0];
+        return data(c).stats(StudyStore.today(c))[0];
     }
     public static synchronized void commit(Context c,QuizData candidate) {
         revision++;

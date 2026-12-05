@@ -104,28 +104,6 @@ public final class SettingsActivity extends ThemedActivity {
                 this::toggleMasterSwitch);
         row(control, Lang.t(this, "自律规则", "Self-control rules"), ControlActivity.summary(this),
                 () -> startActivity(new Intent(this, ControlActivity.class)));
-        row(control, T.s("全局按星期停用"), FreezeWeekdayPolicy.summary(this),
-                () -> FreezeWeekdayPolicyDialog.show(this, ui, this::render));
-        row(control, T.s("AI/外部调整"), AiAdjustmentStore.summary(this),
-                this::showAiAdjustmentStats);
-        row(control, T.s("AI 调整协议"), T.s("查看内置协议文本"), this::showAiProtocol);
-        row(control, T.s("学习联动绑定"), LearningBindings.summary(this),
-                this::editLearningBindings);
-        row(control, T.s("每日时间限额重置时间"), DayBoundary.summary(this),
-                this::editQuotaResetTime);
-        row(control, T.s("亮屏时间上限"), ScreenOnLimit.summary(this),
-                this::editScreenOnLimit);
-        row(control, T.s("冻结前提醒"), FreezeWarn.enabled(this) ? T.s("已开启") : T.s("已关闭"),
-                this::toggleFreezeWarn);
-        row(control, T.s("提醒提前量"), T.f("%d 分钟", FreezeWarn.minutes(this)),
-                this::editFreezeWarnMinutes);
-        row(control, Lang.t(this, "调整时段", "Adjustment window"), TimeWindow.summary(this),
-                () -> TimeWindow.pick(this, this::render));
-        row(control, Lang.t(this, "断网调整时段", "Cut-off adjustment window"), NetWindow.summary(this),
-                () -> {
-                    // 时段本身也是设置：能随便改时段就等于绕过了断网的锁。
-                    if (NetWindow.canEdit(this)) NetWindow.pick(this, this::render);
-                });
 
         /* ---------- 应用 ---------- */
         body.addView(groupTitle(Lang.t(this, "应用", "App")));
@@ -198,22 +176,6 @@ public final class SettingsActivity extends ThemedActivity {
 
         setContentView(scroll);
         PageScrollState.restore(this, position);
-    }
-
-    private void editQuotaResetTime() {
-        if (!requireQuotaEditWindow()) return;
-        android.app.TimePickerDialog picker = new android.app.TimePickerDialog(this, (view, hour, minute) -> {
-            if (!requireQuotaEditWindow()) return;
-            if (!DayBoundary.saveTime(this, hour, minute)) {
-                toast(T.s("重置时间未能保存，请重试"));
-                return;
-            }
-            toast(DayBoundary.summary(this));
-            render();
-        }, DayBoundary.selectedHour(this), DayBoundary.selectedMinute(this), true);
-        picker.setTitle(T.s("每日时间限额重置时间"));
-        picker.setMessage(T.s("新时间在下一次原重置时刻生效，不立即清空已用时间。"));
-        picker.show();
     }
 
     private void toggleMasterSwitch() {

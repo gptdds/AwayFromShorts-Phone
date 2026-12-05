@@ -87,6 +87,7 @@ public final class ControlActivity extends ThemedActivity {
         body.addView(header());
         body.addView(ui.title(Lang.t(this, "自律规则", "Self-control rules")));
 
+        generalSection();
         capabilitySection();
         lockSection();
         restSection();
@@ -97,6 +98,14 @@ public final class ControlActivity extends ThemedActivity {
 
         setContentView(scroll);
         PageScrollState.restore(this, position);
+    }
+
+    /** 从设置页移过来的通用自律设置，放在本页最前面。 */
+    private void generalSection() {
+        LinearLayout card = card();
+        for (DisciplineSection.Item item : DisciplineSection.items(this, ui, this::render)) {
+            row(card, item.title, item.value, item.action);
+        }
     }
 
     private View header() {

@@ -35,12 +35,19 @@ public final class ScreenUsageTest {
             TimeZone.setDefault(TimeZone.getTimeZone("Asia/Shanghai"));
             java.text.SimpleDateFormat format=new java.text.SimpleDateFormat("yyyy-MM-dd HH:mm",Locale.US);
             AppUsageQuota.Span span=new AppUsageQuota.Span("app.a",format.parse("2026-11-12 23:50").getTime(),format.parse("2026-11-13 00:10").getTime());
-            Map<String,Map<String,Long>> split=ScreenUsageStore.calendarDays(Collections.singletonList(span));
+            Map<String,Map<String,Long>> split=ScreenUsageStore.calendarDays(Collections.singletonList(span),23,0);
+            check(split.get("2026-11-12").get("app.a")==1200000L,"default 23:00 window keeps both sides of midnight together");
+            check(!split.containsKey("2026-11-13"),"no natural-midnight split under the default statistics cycle");
+            split=ScreenUsageStore.calendarDays(Collections.singletonList(span),0,0);
             check(split.get("2026-11-12").get("app.a")==600000L,"cross-midnight portion belongs to previous date");
             check(split.get("2026-11-13").get("app.a")==600000L,"today receives the clipped portion");
+            span=new AppUsageQuota.Span("app.a",format.parse("2026-11-13 04:20").getTime(),format.parse("2026-11-13 04:40").getTime());
+            split=ScreenUsageStore.calendarDays(Collections.singletonList(span),4,30);
+            check(split.get("2026-11-12").get("app.a")==600000L,"custom 04:30 cycle keeps the pre-reset portion on the previous window");
+            check(split.get("2026-11-13").get("app.a")==600000L,"custom 04:30 cycle starts a new window exactly at the reset minute");
             TimeZone.setDefault(TimeZone.getTimeZone("America/New_York"));format.setTimeZone(TimeZone.getDefault());
             span=new AppUsageQuota.Span("app.a",format.parse("2026-03-08 00:00").getTime(),format.parse("2026-03-09 00:00").getTime());
-            split=ScreenUsageStore.calendarDays(Collections.singletonList(span));
+            split=ScreenUsageStore.calendarDays(Collections.singletonList(span),0,0);
             check(split.size()==1&&split.get("2026-03-08").get("app.a")==23*3600000L,"DST day uses calendar midnight rather than fixed 24 hours");
         }finally{TimeZone.setDefault(previous);}
         System.out.println("Screen usage: "+n+" checks passed");

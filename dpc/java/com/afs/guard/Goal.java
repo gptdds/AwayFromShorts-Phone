@@ -22,6 +22,8 @@ final class Goal {
     boolean localHit;
     /** 开启后，下滑这张目标卡按禁忌卡认领效果执行。 */
     boolean downTaboo;
+    /** 暂停的目标不进卡组、不催打卡（电脑版同一语义）。 */
+    boolean paused;
 
     boolean hit() {
         return todayHit || localHit;

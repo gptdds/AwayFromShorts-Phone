@@ -52,7 +52,7 @@ public final class MemoryData {
         catch (Exception e) { throw new IllegalArgumentException(e); }
     }
     public static String date(long now) {
-        return new SimpleDateFormat("yyyy-MM-dd", Locale.US).format(new Date(now));
+        return CheckinDay.appDayKey(now);
     }
     public static String id() { return UUID.randomUUID().toString(); }
     public JSONArray decks() { return db.optJSONArray("decks"); }
@@ -205,13 +205,12 @@ public final class MemoryData {
         if (p != null) return p;
         JSONObject d = deck(deck);
         List<JSONObject> due = new ArrayList<>(), fresh = new ArrayList<>();
-        Calendar end = Calendar.getInstance(); end.setTimeInMillis(now);
-        end.set(Calendar.HOUR_OF_DAY, 23); end.set(Calendar.MINUTE, 59); end.set(Calendar.SECOND, 59); end.set(Calendar.MILLISECOND, 999);
+        long endOfDay = CheckinDay.appDayEnd(now) - 1;
         for (int i = 0; i < cards().length(); i++) {
             JSONObject c = cards().optJSONObject(i);
             if (!deck.equals(c.optString("deck"))) continue;
             if (c.optInt("reps") == 0) fresh.add(c);
-            else if (c.optLong("due") <= now || (c.optInt("state") != MemoryScheduler.REVIEW && c.optLong("due") <= end.getTimeInMillis())) due.add(c);
+            else if (c.optLong("due") <= now || (c.optInt("state") != MemoryScheduler.REVIEW && c.optLong("due") <= endOfDay)) due.add(c);
         }
         Collections.sort(due, new Comparator<JSONObject>() {
             public int compare(JSONObject a, JSONObject b) { return Long.compare(a.optLong("due"), b.optLong("due")); }
@@ -250,10 +249,7 @@ public final class MemoryData {
     /** 今天结束前到期的已学卡：复习候选。分钟级重学卡也算，只要在今天内到期。 */
     public List<JSONObject> dueCandidates(String deck, long now) {
         List<JSONObject> out = new ArrayList<>();
-        Calendar end = Calendar.getInstance(); end.setTimeInMillis(now);
-        end.set(Calendar.HOUR_OF_DAY, 23); end.set(Calendar.MINUTE, 59);
-        end.set(Calendar.SECOND, 59); end.set(Calendar.MILLISECOND, 999);
-        long endOfDay = end.getTimeInMillis();
+        long endOfDay = CheckinDay.appDayEnd(now) - 1;
         for (int i = 0; i < cards().length(); i++) {
             JSONObject c = cards().optJSONObject(i);
             if (c == null || !deck.equals(c.optString("deck")) || c.optInt("reps") == 0) continue;
