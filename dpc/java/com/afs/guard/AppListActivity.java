@@ -103,6 +103,8 @@ public class AppListActivity extends ThemedActivity {
 
     private ScrollView scroll;
     private LinearLayout list;
+    /** 入场动画只在首次进入时播：rebuild() 在 onResume 和每次改规则后都会重跑。 */
+    private boolean entrancePlayed;
     private TextView title;
     private TextView hint;
     private TextView empty;
@@ -436,6 +438,10 @@ public class AppListActivity extends ThemedActivity {
             }
         }
         refreshStates();
+        if (!entrancePlayed) {
+            entrancePlayed = true;
+            Entrance.stagger(list);
+        }
     }
 
     /** 卡片之间留一点缝，"一坨深色"看不出哪里是一行。 */

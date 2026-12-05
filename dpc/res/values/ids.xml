@@ -2,6 +2,8 @@
 <resources>
     <item name="visual_card" type="id" />
     <item name="visual_page" type="id" />
+    <!-- Entrance.stagger 的已播放标记：滚回来的项不重播入场。 -->
+    <item name="afs_entrance_played" type="id" />
     <item type="id" name="afs_font_override" />
     <item type="id" name="afs_typography_signature" />
     <item type="id" name="afs_swiss_observer" />

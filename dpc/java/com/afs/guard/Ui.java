@@ -234,6 +234,8 @@ public final class Ui {
         box.setPadding(p, p, p, p);
         box.setElevation(0);
         box.setOutlineProvider(ViewOutlineProvider.BACKGROUND);
+        // 无条件挂载：PressFeedback 在按下时才检查 isClickable()，不可点的卡片自动跳过。
+        PressFeedback.card(box);
         return box;
     }
 
@@ -346,6 +348,7 @@ public final class Ui {
             if(ctx.getTheme().resolveAttribute(android.R.attr.selectableItemBackground,ripple,true))
                 box.setForeground(ctx.getDrawable(ripple.resourceId));
             box.setClipToOutline(!spatial);
+            PressFeedback.card(box);
         }
 
         LinearLayout iconWrap = new LinearLayout(ctx);
@@ -433,6 +436,7 @@ public final class Ui {
         box.setBackground(round(fill, 16f, mix(line(),fill,.42f), .7f));
         box.setElevation(0);
         box.setOutlineProvider(ViewOutlineProvider.BACKGROUND);
+        PressFeedback.icon(box);
         box.addView(new GearIcon(ctx, fg), new LinearLayout.LayoutParams(dp(19), dp(19)));
         box.setContentDescription(T.s("设置"));
         return box;
@@ -448,6 +452,7 @@ public final class Ui {
         tv.setGravity(Gravity.CENTER);
         tv.setBackground(round(fill, 14f, mix(line(),fill,.42f), .7f));
         tv.setLayoutParams(new LinearLayout.LayoutParams(dp(34), dp(34)));
+        PressFeedback.icon(tv);
         return tv;
     }
 

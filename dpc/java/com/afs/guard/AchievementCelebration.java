@@ -25,7 +25,12 @@ final class AchievementCelebration {
         };
         dialog.setOnDismissListener(d->{settle.run();MotionPolicy.remove(policy);host.getApplication().unregisterActivityLifecycleCallbacks(lifecycle);});
         dialog.setOnShowListener(d->{
-            dialog.getWindow().setWindowAnimations(0);MotionPolicy.add(host,policy);host.getApplication().registerActivityLifecycleCallbacks(lifecycle);
+            // 本弹窗自带完整的内容动画（上浮 + 徽章缩放 + 退出淡出），不能再叠一层窗口动效。
+            // Dialog.show() 里 onShow 先于 decor attach，而 ThemeStore.styleDialog 是在 attach
+            // 时挂窗口动效的 —— 这里直接设会被覆盖，所以 post 一次确保在它之后生效。
+            dialog.getWindow().setWindowAnimations(0);
+            dialog.getWindow().getDecorView().post(()->dialog.getWindow().setWindowAnimations(0));
+            MotionPolicy.add(host,policy);host.getApplication().registerActivityLifecycleCallbacks(lifecycle);
             if(MotionPolicy.enabled(host)){
                 badge.play();
                 content.setAlpha(0);content.setTranslationY(ui.dp(8));badge.setScaleX(.9f);badge.setScaleY(.9f);

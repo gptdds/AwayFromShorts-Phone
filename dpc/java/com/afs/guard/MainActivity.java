@@ -80,6 +80,8 @@ public class MainActivity extends ThemedActivity {
     private void stopDisplayCount(){displayActive=false;displayGeneration++;MainDisplayCount.cancel(this);}
     @Override protected void onDestroy(){stopDisplayCount();super.onDestroy();}
     private TextView statusChip;
+    /** 上一轮 render() 写进 chip 的文案；值没变就不重设背景，也不重播过渡。 */
+    private String lastChipText;
     private long nextSwitchSecond = -1L;
     private String nextSwitchText = "—";
     private TextView lockNote;
@@ -413,14 +415,31 @@ public class MainActivity extends ThemedActivity {
 
         Calendar now = GuardClock.now(this);
 
-        if (owner) {
-            statusChip.setText(GuardService.healthy()?T.s("运行中"):T.s("守护未就绪"));
-            statusChip.setTextColor(ui.dark ? 0xFF66D9A0 : 0xFF0E8A50);
-            statusChip.setBackground(ui.round(ui.dark ? 0xFF16302A : 0xFFE3F7EC, 99f));
-        } else {
-            statusChip.setText(T.s("未启用"));
-            statusChip.setTextColor(ui.dark ? 0xFFFF9A94 : 0xFFC0392B);
-            statusChip.setBackground(ui.round(ui.dark ? 0xFF37212A : 0xFFFCE9E8, 99f));
+        // render() 每秒跑一次：文案没变就整段跳过，既不重设背景也不重播过渡。
+        String chipText = owner
+                ? (GuardService.healthy() ? T.s("运行中") : T.s("守护未就绪"))
+                : T.s("未启用");
+        if (!chipText.equals(lastChipText)) {
+            boolean changed = lastChipText != null;
+            lastChipText = chipText;
+            statusChip.setText(chipText);
+            if (owner) {
+                statusChip.setTextColor(ui.dark ? 0xFF66D9A0 : 0xFF0E8A50);
+                statusChip.setBackground(ui.round(ui.dark ? 0xFF16302A : 0xFFE3F7EC, 99f));
+            } else {
+                statusChip.setTextColor(ui.dark ? 0xFFFF9A94 : 0xFFC0392B);
+                statusChip.setBackground(ui.round(ui.dark ? 0xFF37212A : 0xFFFCE9E8, 99f));
+            }
+            // 状态真的翻转才过渡：旧态淡出、新态上浮 4dp 落位。
+            if (changed && MotionPolicy.enabled(this)) {
+                statusChip.animate().cancel();
+                statusChip.setAlpha(0f);
+                statusChip.setTranslationY(ui.dp(4));
+                statusChip.animate().alpha(1f).translationY(0f)
+                        .setDuration(MotionPolicy.duration(this, Motion.ENTER))
+                        .setInterpolator(Motion.SETTLE)
+                        .start();
+            }
         }
 
         long second = now.getTimeInMillis() / 1000L;
@@ -497,8 +516,21 @@ public class MainActivity extends ThemedActivity {
         }
         boolean complete = (StudyStore.hasGoals(this) || memory.selected || quiz.selected || weeklyDue) && pend == 0 && tp == 0;
         if (lastCheckinComplete == null || complete != lastCheckinComplete.booleanValue()) {
+            boolean changed = lastCheckinComplete != null;
+            int from = lastCheckinComplete != null && lastCheckinComplete.booleanValue() ? 0xFF16824B : 0xFFC83542;
+            int to = complete ? 0xFF16824B : 0xFFC83542;
             lastCheckinComplete = complete;
-            checkinCard.setBackground(ui.round(complete ? 0xFF16824B : 0xFFC83542, 18f));
+            if (!changed || !MotionPolicy.enabled(this)) {
+                checkinCard.setBackground(ui.round(to, 18f));
+            } else {
+                // 一天只翻一次的事件：红↔绿走颜色过渡，匀速，不带位移也不带过冲。
+                android.animation.ValueAnimator tint = android.animation.ValueAnimator.ofArgb(from, to);
+                tint.setDuration(MotionPolicy.duration(this, Motion.PANEL));
+                tint.setInterpolator(Motion.FADE);
+                tint.addUpdateListener(a -> checkinCard.setBackground(
+                        ui.round((Integer) a.getAnimatedValue(), 18f)));
+                tint.start();
+            }
         }
     }
 

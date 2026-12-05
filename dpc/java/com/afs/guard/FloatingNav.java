@@ -419,8 +419,9 @@ public final class FloatingNav extends FrameLayout {
             Activity owner=source.get();pendingOpen=null;pendingSource=null;
             if(owner==null||owner.isFinishing()||owner.isDestroyed()||!owner.hasWindowFocus())return;
             transitionFrom=from;transitionTo=to;transitionAt=requestedAt;transitionToken++;
-            // 正文直接显示，导航发出时即结束视觉请求，不等底栏重绘来消费过渡。
-            consumedTransition=transitionToken;
+            // 过渡请求留给目标页的 FloatingNav 去消费（它要等拿到焦点、底栏布局完成）。
+            // 这里绝不能提前标记为已消费 —— 否则 playTransition 的第一道门控会直接放行，
+            // enterContent 永远等不到调用。
             open(owner,to);
         };
         navigationQueue.post(pendingOpen);
@@ -438,7 +439,10 @@ public final class FloatingNav extends FrameLayout {
         activity.startActivity(intent);activity.overridePendingTransition(0,0);
     }
     /**
-     * 新页面正文直接显示；消费导航请求并更新底栏选中位置，不播放正文过渡。
+     * 消费导航请求：把底栏选中位置直接落到目标格，再让正文按方向滑入。
+     *
+     * 窗口层不动效（ThemedActivity 与 open() 都显式关掉了），转场只发生在正文这一层，
+     * 所以底栏弹簧和页面滑动不会和系统窗口动画叠成两层。
      */
     private void playTransition() {
         if(!glassVisible||!activity.hasWindowFocus()||!source.isAttachedToWindow())return;
@@ -453,9 +457,28 @@ public final class FloatingNav extends FrameLayout {
         updateColors(selected);updateGeometry();
         enterContent(slotOf(transitionFrom)<slotOf(selected)?1:-1);
     }
-    /** 页面直接到位；底栏自己的按压与气泡交互独立保留。 */
+    /**
+     * 新页面正文按切换方向滑入并淡入。
+     *
+     * 旧页不做退场：overridePendingTransition(0,0) 之后旧 Activity 立即停止绘制，
+     * 拿不到它的 View 可以动。要做旧页退场得先整屏截一张 Bitmap 当快照，
+     * 那个开销和闪帧风险不值当 —— 只让新页从「来向」滑入已经足够表达方向。
+     */
     private void enterContent(int direction) {
         finishContent();
+        if (!motion()) {
+            return;
+        }
+        // 18% 屏宽：够表达方向，又不至于在五个标签间来回切时晃眼（全屏滑动会晕）。
+        float shift = Math.max(source.getWidth(), ui.dp(360)) * .18f * direction;
+        source.setTranslationX(shift);
+        source.setAlpha(0f);
+        // alpha 与位移共用 SETTLE：SETTLE 的过冲会让 alpha 提前顶到 1 并被 View 钳住，
+        // 视觉上就是「内容先完全显形，位置再落定」，比拆两个动画器更稳。
+        source.animate().translationX(0f).alpha(1f)
+                .setDuration(MotionPolicy.duration(activity, Motion.PAGE))
+                .setInterpolator(Motion.SETTLE)
+                .start();
     }
     @Override protected void onWindowVisibilityChanged(int visibility) {
         super.onWindowVisibilityChanged(visibility);if(visibility==VISIBLE&&source!=null)post(this::playTransition);

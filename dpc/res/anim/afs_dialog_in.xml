@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  对话框入场：从下方升起的纸片。
+  位移用 afs_settle（带过冲落定），透明度用 afs_fade —— 两类曲线不能混用，
+  否则前段会闪一下。
+
+  位移单位只能是相对自身的百分比（XML 表达不了 dp）：6% 在 200dp 高的对话框上约 12dp，
+  与「入场从下方 8~12dp 上浮」的规则一致。
+-->
+<set xmlns:android="http://schemas.android.com/apk/res/android"
+    android:shareInterpolator="false">
+
+    <translate
+        android:fromYDelta="6%"
+        android:toYDelta="0%"
+        android:duration="220"
+        android:interpolator="@interpolator/afs_settle" />
+
+    <scale
+        android:fromXScale="0.96"
+        android:toXScale="1.0"
+        android:fromYScale="0.96"
+        android:toYScale="1.0"
+        android:pivotX="50%"
+        android:pivotY="50%"
+        android:duration="220"
+        android:interpolator="@interpolator/afs_settle" />
+
+    <alpha
+        android:fromAlpha="0"
+        android:toAlpha="1"
+        android:duration="220"
+        android:interpolator="@interpolator/afs_fade" />
+</set>

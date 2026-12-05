@@ -40,6 +40,8 @@ public final class TodoActivity extends ThemedActivity {
 
     private Ui ui;
     private LinearLayout listBody;
+    /** 入场动画只在首次进入时播：refreshList() 在增删待办后都会重跑。 */
+    private boolean entrancePlayed;
     private TextView countLabel;
     private TextView notificationStatus;
     private String pendingPermissionTodoId;
@@ -198,6 +200,10 @@ public final class TodoActivity extends ThemedActivity {
             for (TodoStore.Todo todo : resolved) {
                 listBody.addView(todoRow(todo), rowLp());
             }
+        }
+        if (!entrancePlayed) {
+            entrancePlayed = true;
+            Entrance.stagger(listBody);
         }
     }
 

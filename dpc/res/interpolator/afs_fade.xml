@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 与 com.afs.guard.Motion.FADE 同一组数值：匀速起步，和位移曲线叠加时前段不闪。 -->
+<pathInterpolator xmlns:android="http://schemas.android.com/apk/res/android"
+    android:controlX1="0.40"
+    android:controlY1="0.00"
+    android:controlX2="0.60"
+    android:controlY2="1.00" />

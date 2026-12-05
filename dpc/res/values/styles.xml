@@ -52,4 +52,15 @@
         <item name="android:windowNoTitle">true</item>
         <item name="android:windowFullscreen">true</item>
     </style>
+
+    <!--
+      普通 AlertDialog 的窗口动效：纸片从下方升起、向下沉没。
+      由 ThemeStore.styleDialog 在 window attach 时挂上，全项目 26 处 AlertDialog 一次生效；
+      减弱动效时那里会改回 setWindowAnimations(0)。
+      注意 AchievementCelebration 自带完整的内容动画，会主动覆盖成无窗口动画。
+    -->
+    <style name="AfsDialogAnimation">
+        <item name="android:windowEnterAnimation">@anim/afs_dialog_in</item>
+        <item name="android:windowExitAnimation">@anim/afs_dialog_out</item>
+    </style>
 </resources>

@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  与 com.afs.guard.Motion.SETTLE 同一组数值：终点前过冲约 25% 再落定。
+  改这里必须同步改 Motion.java，反之亦然。
+  controlX 必须在 [0,1]，controlY 可以超出 —— 过冲正是靠 Y 超出 1 实现的。
+-->
+<pathInterpolator xmlns:android="http://schemas.android.com/apk/res/android"
+    android:controlX1="0.20"
+    android:controlY1="1.25"
+    android:controlX2="0.40"
+    android:controlY2="1.00" />

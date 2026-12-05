@@ -116,6 +116,11 @@ final class ThemeStore {
             styleDialogText(dialog.getWindow().getDecorView(),ui);
         }
         if(dialog.getWindow()!=null){View root=dialog.getWindow().getDecorView();typography(root);SwissTypography.observe(root);tintChoices(root,ui);}
+        if(dialog.getWindow()!=null){
+            // 纸片升起/沉没。减弱动效时保持无窗口动画，避免用户明确关掉后仍然看到位移。
+            dialog.getWindow().setWindowAnimations(
+                    MotionPolicy.enabled(dialog.getContext())?R.style.AfsDialogAnimation:0);
+        }
         for(int button:new int[]{AlertDialog.BUTTON_POSITIVE,AlertDialog.BUTTON_NEGATIVE,AlertDialog.BUTTON_NEUTRAL}){
             android.widget.Button b=dialog.getButton(button);if(b!=null){String label=b.getText().toString();b.setTextColor(ActionFeedback.textColors(button==AlertDialog.BUTTON_POSITIVE&&(label.contains("删除")||label.contains("重置")||label.contains("移入回收站"))?ui.red():ui.accent()));}
         }

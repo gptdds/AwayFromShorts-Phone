@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  对话框退场：向下沉没，不做位移回弹 —— 离场要干脆，拖尾会让人以为还能点。
+  出场距离是入场的一半（3% vs 6%）：纸沉下去比升起来快。
+-->
+<set xmlns:android="http://schemas.android.com/apk/res/android"
+    android:shareInterpolator="false">
+
+    <translate
+        android:fromYDelta="0%"
+        android:toYDelta="3%"
+        android:duration="160"
+        android:interpolator="@interpolator/afs_in" />
+
+    <scale
+        android:fromXScale="1.0"
+        android:toXScale="0.98"
+        android:fromYScale="1.0"
+        android:toYScale="0.98"
+        android:pivotX="50%"
+        android:pivotY="50%"
+        android:duration="160"
+        android:interpolator="@interpolator/afs_in" />
+
+    <alpha
+        android:fromAlpha="1"
+        android:toAlpha="0"
+        android:duration="160"
+        android:interpolator="@interpolator/afs_in" />
+</set>

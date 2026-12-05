@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 与 com.afs.guard.Motion.IN 同一组数值：加速离场，不拖尾。 -->
+<pathInterpolator xmlns:android="http://schemas.android.com/apk/res/android"
+    android:controlX1="0.70"
+    android:controlY1="0.00"
+    android:controlX2="0.84"
+    android:controlY2="0.00" />

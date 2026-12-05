@@ -1,5 +1,7 @@
 package com.afs.guard;
 
+import android.animation.Animator;
+import android.animation.AnimatorListenerAdapter;
 import android.animation.ValueAnimator;
 import android.app.Activity;
 import android.app.AlertDialog;
@@ -229,6 +231,8 @@ public class CheckinActivity extends ThemedActivity {
     private boolean thrFired;
     private boolean longFired;
     private final Handler ui = new Handler(Looper.getMainLooper());
+    /** 首屏第一张卡的进度环生长一次后置真；后续滑到的卡直接显示。 */
+    private boolean ringGrown;
     private boolean gestureArmed;
     private View gestureCard;
     private Entry gestureEntry;
@@ -1319,6 +1323,44 @@ public class CheckinActivity extends ThemedActivity {
             private final Paint arc = new Paint(Paint.ANTI_ALIAS_FLAG);
             private final Paint num = new Paint(Paint.ANTI_ALIAS_FLAG);
             private final Paint cap = new Paint(Paint.ANTI_ALIAS_FLAG);
+            /** 当前画出来的百分比；生长期间从 0 走到目标值。 */
+            private float shown;
+            /** 生长结束（或根本没播）后为真：此后数字显示原始值，不被 min(100,·) 钳掉超额部分。 */
+            private boolean settled;
+            private boolean started;
+
+            @Override
+            protected void onAttachedToWindow() {
+                super.onAttachedToWindow();
+                if (started) {
+                    return;
+                }
+                started = true;
+                float target = (float) Math.min(100, percent);
+                // 只有首屏第一张卡生长：来回滑卡时每张都从 0 长出来是纯噪音。
+                boolean grow = !ringGrown && MotionPolicy.enabled(getContext()) && target > 0f;
+                ringGrown = true;
+                if (!grow) {
+                    shown = target;
+                    settled = true;
+                    return;
+                }
+                ValueAnimator animation = ValueAnimator.ofFloat(0f, target);
+                animation.setDuration(MotionPolicy.duration(getContext(), Motion.PANEL));
+                animation.setInterpolator(Motion.UNFOLD);
+                animation.addUpdateListener(a -> {
+                    shown = (Float) a.getAnimatedValue();
+                    invalidate();
+                });
+                animation.addListener(new AnimatorListenerAdapter() {
+                    @Override
+                    public void onAnimationEnd(Animator a) {
+                        settled = true;
+                        invalidate();
+                    }
+                });
+                animation.start();
+            }
 
             @Override
             protected void onDraw(Canvas c) {
@@ -1335,17 +1377,20 @@ public class CheckinActivity extends ThemedActivity {
                 arc.setColor(trackColor);
                 c.drawCircle(cx, cy, r, arc);
 
-                if (percent > 0) {
+                if (shown > 0f) {
                     arc.setColor(fillColor);
                     c.drawArc(new RectF(cx - r, cy - r, cx + r, cy + r),
-                            -90f, 360f * (float) (Math.min(100, percent) / 100), false, arc);
+                            -90f, 360f * shown / 100f, false, arc);
                 }
 
                 num.setColor(numColor);
                 num.setTextAlign(Paint.Align.CENTER);
                 num.setTypeface(bold());
                 num.setTextSize(dp(34));
-                c.drawText(PercentText.percent(g.done, g.total), cx, cy + dp(7), num);
+                // 数字跟着环走；落定后回到原始文案，超额完成时仍能显示 >100%。
+                c.drawText(settled ? PercentText.percent(g.done, g.total)
+                                : PercentText.of(shown, 100) + "%",
+                        cx, cy + dp(7), num);
 
                 cap.setColor(capColor);
                 cap.setTextAlign(Paint.Align.CENTER);
