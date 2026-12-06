@@ -4,6 +4,8 @@
     <item name="visual_page" type="id" />
     <!-- Entrance.stagger 的已播放标记：滚回来的项不重播入场。 -->
     <item name="afs_entrance_played" type="id" />
+    <!-- PressFeedback 的已绑定标记：工厂挂过的 View 不被全局兜底重复挂。 -->
+    <item name="afs_press_bound" type="id" />
     <item type="id" name="afs_font_override" />
     <item type="id" name="afs_typography_signature" />
     <item type="id" name="afs_swiss_observer" />

@@ -4,6 +4,7 @@ import android.view.HapticFeedbackConstants;
 import android.view.MotionEvent;
 import android.view.View;
 import android.view.ViewConfiguration;
+import android.view.ViewGroup;
 
 /**
  * 按压反馈：按下陷落、松开回弹。
@@ -52,10 +53,92 @@ final class PressFeedback {
         bind(view, CARD, HapticFeedbackConstants.LONG_PRESS);
     }
 
+    /**
+     * 主动声明「这个 View 不要挂按压反馈」。
+     * 给自带手势、或已经自己挂了 OnTouchListener 的 View 用，sweep 见到就跳过。
+     */
+    static void skip(View view) {
+        if (view != null) {
+            view.setTag(R.id.afs_press_bound, Boolean.FALSE);
+        }
+    }
+
+    /**
+     * 给一棵视图树里「可点但还没有按压反馈」的 View 补上反馈。
+     *
+     * 工厂方法只覆盖 card / tile / iconButton / settingsButton 四类构件，而各页面里
+     * 直接 new 出来再 setOnClickListener 的有两百多处（冻结看板 36 处、打卡 24 处…），
+     * 手工逐个挂既漏又难维护。这里做一次性兜底，由 {@link ThemedActivity} 在布局后扫一遍。
+     *
+     * 四条保守规则：
+     *   1. 只碰标准控件（TextView / ImageView / ViewGroup）。本包的自绘 View 一律跳过 ——
+     *      它们的手势写在 onTouchEvent 里，缩放会破坏原有语义。
+     *   2. 复选框、输入框、滑杆、列表与滚动容器本身不碰：它们自带交互反馈。
+     *   3. 尺寸未知（还没测量）按 row 档：只形变不震。宁可反馈轻一点，也不要在列表里乱震。
+     *   4. 标记位非空就跳过 —— 已绑过的、以及用 {@link #skip} 主动声明「别碰」的。
+     *
+     * 注意：Android 没有公开 API 能查一个 View 是否已有 OnTouchListener，所以这里靠标记而不是探测。
+     * 全项目目前只有本类设置 OnTouchListener；将来谁要自己挂监听，先调 {@link #skip} 声明，
+     * 否则会被这里的兜底覆盖掉。
+     */
+    static void sweep(ViewGroup root) {
+        if (root == null) {
+            return;
+        }
+        for (int i = 0, n = root.getChildCount(); i < n; i++) {
+            View child = root.getChildAt(i);
+            if (child == null || child.getVisibility() == View.GONE) {
+                continue;
+            }
+            if (child instanceof ViewGroup) {
+                sweep((ViewGroup) child);
+            }
+            if (!child.isClickable() || child.getTag(R.id.afs_press_bound) != null) {
+                continue;
+            }
+            if (!eligible(child)) {
+                continue;
+            }
+            int extent = Math.max(child.getWidth(), child.getHeight());
+            if (extent > 0 && extent <= dp(child, ICON_EXTENT_DP)) {
+                icon(child);
+            } else {
+                row(child);
+            }
+        }
+    }
+
+    /** 小控件判定边长：不超过 48dp 的算图标按钮（面积小，形变比例要放大才看得出来）。 */
+    private static final float ICON_EXTENT_DP = 48f;
+
+    private static boolean eligible(View view) {
+        if (view instanceof android.widget.CompoundButton
+                || view instanceof android.widget.EditText
+                || view instanceof android.widget.AbsSeekBar
+                || view instanceof android.widget.AdapterView
+                || view instanceof android.widget.ScrollView
+                || view instanceof android.widget.HorizontalScrollView) {
+            return false;
+        }
+        // 手势卡面：滑动删除/翻卡的位移全在 onTouchEvent 里，叠加按压缩放会打架。
+        if (view instanceof SwipeCardView || view instanceof StudyCardSurface) {
+            return false;
+        }
+        return view instanceof android.widget.TextView
+                || view instanceof android.widget.ImageView
+                || view instanceof ViewGroup;
+    }
+
+    private static float dp(View view, float value) {
+        return value * view.getResources().getDisplayMetrics().density + .5f;
+    }
+
     private static void bind(final View view, final float pressedScale, final int haptic) {
         if (view == null) {
             return;
         }
+        // 标记在最前面打：工厂挂过的、以及被判定跳过（已带缩放变换）的，都不再被 sweep 反复尝试。
+        view.setTag(R.id.afs_press_bound, Boolean.TRUE);
         // 本身已带缩放变换的 View 不碰：形变会破坏它原本的动画语义。
         if (Math.abs(view.getScaleX() - 1f) > .01f || Math.abs(view.getScaleY() - 1f) > .01f) {
             return;

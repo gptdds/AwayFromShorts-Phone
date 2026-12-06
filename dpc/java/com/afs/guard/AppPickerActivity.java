@@ -528,6 +528,8 @@ public class AppPickerActivity extends ThemedActivity {
                 tick.setText("");
                 tick.setBackground(look.round(0x00000000, 99f, look.line(), 1.2f));
             }
+            // 列表行按位置错峰浮起；复用的行带着已播标记，不会重播。
+            Entrance.row(row, pos);
             return row;
         }
     }

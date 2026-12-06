@@ -172,10 +172,22 @@ public final class ToolboxActivity extends ThemedActivity {
 
     /* ==================== 首页 ==================== */
 
+    /**
+     * 四个子页都是「先 setContentView(root) 再往 root 里填内容」，
+     * 所以入场挂到下一帧：那时内容已就位、root 也已 attach。
+     * skip 是各页固定的骨架行数（顶栏 + 可能的副标题）。
+     */
+    private void staggerRoot(final LinearLayout root, final int skip) {
+        root.post(() -> {
+            if (!isFinishing()) Entrance.stagger(root, skip);
+        });
+    }
+
     private void homePage() {
         LinearLayout root = column();
         root.setPadding(0, ui.dp(24), 0, 0);
         setContentView(root);
+        staggerRoot(root, 2);
         root.addView(header(T.s("工具箱"), null, ui.text2(), null));
         root.addView(text(T.s("专注 · 呼吸 · 期待"), 12, ui.text2()), subLp());
 
@@ -232,6 +244,7 @@ public final class ToolboxActivity extends ThemedActivity {
         LinearLayout root = column();
         root.setPadding(0, ui.dp(24), 0, 0);
         setContentView(root);
+        staggerRoot(root, 1);
         root.addView(header(T.s("番茄钟"), T.s("重置"), ui.accent(), () -> {
             if (locked) { toast(T.s("专注中，不能重置")); return; }
             resetPomodoro();
@@ -786,6 +799,7 @@ public final class ToolboxActivity extends ThemedActivity {
         LinearLayout root = column();
         root.setPadding(0, ui.dp(24), 0, 0);
         setContentView(root);
+        staggerRoot(root, 1);
         root.addView(header(T.s("正念空间"), null, ui.text2(), null));
 
         ScrollView scroll = new ScrollView(this);
@@ -1127,6 +1141,7 @@ public final class ToolboxActivity extends ThemedActivity {
         LinearLayout root = column();
         root.setPadding(0, ui.dp(24), 0, 0);
         setContentView(root);
+        staggerRoot(root, 1);
         root.addView(header(T.s("未来倒计时"), T.s("＋ 添加"), ui.accent(), this::addEvent));
 
         ScrollView scroll = new ScrollView(this);

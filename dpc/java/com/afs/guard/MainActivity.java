@@ -60,6 +60,7 @@ public class MainActivity extends ThemedActivity {
     private ToolShelf toolShelf;
 
     private ScrollView scroll;
+    private LinearLayout homeRoot;
     private TextView statusText;
     private MainDisplayCount.Counter displayCounter=Guard::suspendedCount;
     private long displayGeneration,displaySequence,displayPublished;
@@ -139,6 +140,7 @@ public class MainActivity extends ThemedActivity {
         StyleSurface.apply(scroll, ui, com.afs.guard.style.StyleManager.selected(this));
 
         LinearLayout root = new LinearLayout(this);
+        homeRoot = root;
         root.setOrientation(LinearLayout.VERTICAL);
         root.setPadding(ui.dp(20), ui.dp(16), ui.dp(20), ui.dp(32));
         scroll.addView(root, new ViewGroup.LayoutParams(
@@ -282,6 +284,7 @@ public class MainActivity extends ThemedActivity {
         render();
 
         contentIn(shell);
+        if(!playStartup)staggerHome();
         if(playStartup){
             SplashView reveal=splash;
             reveal.post(()->{if(splash==reveal&&!isFinishing())reveal.play(()->handOver(shell));});
@@ -295,6 +298,11 @@ public class MainActivity extends ThemedActivity {
     /** 页面内容保持静止，启动层独立退场。 */
     private void contentIn(View shell) {
         shell.animate().cancel();shell.setTranslationY(0);shell.setAlpha(1);shell.setScaleX(1);shell.setScaleY(1);
+    }
+
+    /** 首页内容错峰浮起。顶栏是骨架，不参与；Entrance 的标记保证只播一次。 */
+    private void staggerHome() {
+        if (homeRoot != null) Entrance.stagger(homeRoot, 1);
     }
 
     /**
@@ -320,6 +328,8 @@ public class MainActivity extends ThemedActivity {
                             p.removeView(s);
                         }
                         LiveNavWindow.suppress(MainActivity.this,false);
+                        // 启动层退场之后首页内容才浮起：提前播会被盖住，等于白等一场。
+                        staggerHome();
                     }
                 })
                 .start();

@@ -22,7 +22,6 @@ import android.view.View;
 import android.view.ViewGroup;
 import android.view.ViewParent;
 import android.view.WindowManager;
-import android.view.animation.OvershootInterpolator;
 import android.widget.CheckBox;
 import android.widget.HorizontalScrollView;
 import android.widget.ImageView;
@@ -210,7 +209,7 @@ public class FreezeBoardActivity extends ThemedActivity {
             handler.postDelayed(this, 1000);
         }
     };
-    private boolean motion() {return MotionPolicy.enabled(this);}
+    private boolean motion() {return MotionPolicy.enabled(this)&&com.afs.guard.style.EffectQualityManager.resolve(this).allowMotion();}
     @Override protected void onMotionPolicyChanged(){if(!motion())finishLibraryMotion();}
     private void finishLibraryMotion(){
         if(libraryAnimator!=null){libraryAnimator.cancel();libraryAnimator=null;}
@@ -331,7 +330,7 @@ public class FreezeBoardActivity extends ThemedActivity {
                 case DragEvent.ACTION_DRAG_ENTERED:
                     card.setTag(R.id.visual_card,Boolean.FALSE);
                     card.setBackground(slotBackground(true)); drop.setText(T.s("松手放入这个时段")); drop.setTextColor(look.accent());
-                    if (motion()) card.animate().translationZ(dp(6)).scaleX(1.015f).scaleY(1.015f).setDuration(140).start();
+                    if (motion()) card.animate().translationZ(dp(6)).scaleX(1.015f).scaleY(1.015f).setDuration(Motion.TAP).setInterpolator(Motion.OUT).start();
                     return true;
                 case DragEvent.ACTION_DRAG_LOCATION: trackDrag(v, e); return true;
                 case DragEvent.ACTION_DRAG_EXITED:
@@ -631,7 +630,7 @@ public class FreezeBoardActivity extends ThemedActivity {
         final android.view.ViewTreeObserver.OnScrollChangedListener listener=()->schedule();
         final Runnable update=()->{scheduled=false;if(!isAttachedToWindow())return;int[] viewport=new int[2];scroll.getLocationOnScreen(viewport);int top=viewport[1]-dp(100),bottom=viewport[1]+scroll.getHeight()+dp(100);
             for(int i=0;i<rows.size();i++){LinearLayout row=rows.get(i);int[] at=new int[2];row.getLocationOnScreen(at);boolean visible=at[1]+row.getHeight()>=top&&at[1]<=bottom;
-                if(visible&&row.getChildCount()==0){row.setMinimumHeight(0);int first=i*2;for(int j=0;j<2;j++){LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(0,-2,1);if(j==1)lp.leftMargin=dp(8);View tile;if(first+j<members.size()){String pkg=members.get(first+j);tile=pool.pollFirst();if(tile==null){tile=appTile(pkg,false);created++;}else{bindSlotTile(tile,pkg);reused++;}if(pkg.equals(landing)&&motion()){tile.setScaleX(1.05f);tile.setScaleY(1.05f);tile.animate().scaleX(1).scaleY(1).setDuration(260).setInterpolator(new OvershootInterpolator(1.1f)).start();}}else tile=new View(FreezeBoardActivity.this);row.addView(tile,lp);}}
+                if(visible&&row.getChildCount()==0){row.setMinimumHeight(0);int first=i*2;for(int j=0;j<2;j++){LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(0,-2,1);if(j==1)lp.leftMargin=dp(8);View tile;if(first+j<members.size()){String pkg=members.get(first+j);tile=pool.pollFirst();if(tile==null){tile=appTile(pkg,false);created++;}else{bindSlotTile(tile,pkg);reused++;}if(pkg.equals(landing)&&motion()){tile.setScaleX(1.05f);tile.setScaleY(1.05f);tile.animate().scaleX(1).scaleY(1).setDuration(Motion.ENTER).setInterpolator(Motion.SETTLE).start();}}else tile=new View(FreezeBoardActivity.this);row.addView(tile,lp);}}
                 else if(!visible&&!dragging&&row.getChildCount()>0){int height=row.getHeight();for(int n=0;n<row.getChildCount();n++){View tile=row.getChildAt(n);if(tile instanceof LinearLayout&&pool.size()<24){tile.animate().cancel();((ImageView)((LinearLayout)tile).getChildAt(0)).setImageDrawable(null);tile.setOnClickListener(null);tile.setOnLongClickListener(null);pool.addLast(tile);}}row.removeAllViews();row.setMinimumHeight(height);}
             }};
         VirtualApps(List<String> values){super(FreezeBoardActivity.this);members.addAll(values);setOrientation(VERTICAL);setBaselineAligned(false);
@@ -658,7 +657,7 @@ public class FreezeBoardActivity extends ThemedActivity {
         card.requestLayout();
         card.setBackground(slotBackground(false)); drop.setText(empty ? T.s("拖入应用，放到这个时间里") : T.s("长按应用可移动到其他时段"));
         drop.setTextColor(look.text3());
-        if (motion()) card.animate().translationZ(0).scaleX(1).scaleY(1).setDuration(170).start();
+        if (motion()) card.animate().translationZ(0).scaleX(1).scaleY(1).setDuration(Motion.ENTER).setInterpolator(Motion.OUT).start();
         else { card.setTranslationZ(0); card.setScaleX(1); card.setScaleY(1); }
     }
     private String timeTitle(Rule rule) {
@@ -801,8 +800,8 @@ public class FreezeBoardActivity extends ThemedActivity {
         };
         if (!animate || !motion() || start == target) { finish.run(); return; }
         libraryAnimator = ValueAnimator.ofInt(start, target);
-        libraryAnimator.setDuration(210);
-        libraryAnimator.setInterpolator(new android.view.animation.DecelerateInterpolator(1.5f));
+        libraryAnimator.setDuration(Motion.PANEL);
+        libraryAnimator.setInterpolator(Motion.UNFOLD);
         libraryAnimator.addUpdateListener(a -> { if (libraryContent == content) libraryHeight((Integer)a.getAnimatedValue(), full); });
         libraryAnimator.addListener(new android.animation.AnimatorListenerAdapter() {
             boolean canceled;
@@ -877,7 +876,7 @@ public class FreezeBoardActivity extends ThemedActivity {
         tile.setOnLongClickListener(v -> beginAppDrag(tile,pkg));
         if (pkg.equals(landed) && !compact && motion()) {
             tile.setScaleX(1.05f); tile.setScaleY(1.05f);
-            tile.animate().scaleX(1).scaleY(1).setDuration(260).setInterpolator(new OvershootInterpolator(1.1f)).start();
+            tile.animate().scaleX(1).scaleY(1).setDuration(Motion.ENTER).setInterpolator(Motion.SETTLE).start();
         }
         return tile;
     }
@@ -1105,7 +1104,7 @@ public class FreezeBoardActivity extends ThemedActivity {
         private void position(boolean animated){
             int width=Math.max(1,(getWidth()-dp(8))/3);ViewGroup.LayoutParams lp=capsule.getLayoutParams();lp.width=width;capsule.setLayoutParams(lp);
             float x=dp(4)+selected*width;capsule.animate().cancel();
-            if(animated&&motion())capsule.animate().translationX(x).setDuration(180).setInterpolator(new android.view.animation.DecelerateInterpolator()).start();else capsule.setTranslationX(x);
+            if(animated&&motion())capsule.animate().translationX(x).setDuration(Motion.ENTER).setInterpolator(Motion.OUT).start();else capsule.setTranslationX(x);
             capsule.setBackground(look.round(selected==0?((look.red()&0x00ffffff)|0x18000000):look.surface(),14));
             for(int i=0;i<actions.length;i++)if(actions[i]!=null)actions[i].setSelected(i==selected);
         }

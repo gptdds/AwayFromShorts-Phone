@@ -71,6 +71,7 @@ public final class R {
         public static final int visual_card = 0x7f010001;
         public static final int visual_page = 0x7f010002;
         public static final int afs_entrance_played = 0x7f010003;
+        public static final int afs_press_bound = 0x7f010004;
     }
     public static final class style {
         public static final int AfsDialogAnimation = 0x7f020001;
@@ -118,7 +119,7 @@ done
 "$JAVA" -Dfile.encoding=UTF-8 -cp "$RUN_CP" com.afs.guard.PointerCoordinatesTest
 "$JAVA" -Dfile.encoding=UTF-8 -cp "$RUN_CP" com.afs.guard.GrayPolicyTest
 
-for TEST in ToolShelfModelTest FrameBudgetTest ScreenUsageTest ScreenLockTest PageRuleTest CheckinPenaltyTest RestReminderTest LockPlanTest UnlockCodeTest KeywordRuleTest KeyGateTest CapabilityTest PenaltyTimingTest AppUsageQuotaTest DailyQuotaTest MasterSwitchTest ProtectedConfigTest AiAdjustmentStoreTest AiPatchTest PercentTextTest DayBoundaryTest TimeWindowTest TemporaryPardonTest TabooStoreTest FreezeWarnTest NetWindowTest NetFallbackTest NetSlotTest ProxyRulesTest FocusPlanTest FocusAllowlistTest PomodoroUsageTest AiProtocolTest UpdateCheckTest CalendarDataTest FreezeRuleTest RuleParityTest LedgerMergeTest CrossContractTest MemoryTest MemoryFlashcardsTest MemoryStatsTest MemoryMomoModelTest MemorySwipeTest SpeechTest MemoryAuthoringTest AppPluginTest TabOrderTest FreezeSlotTest QuizTest QuizImportTest QuizReviewTest DockSpringTest AppearanceTest MemoTest MemoEditorTest MemoChecklistTest MemoLibraryTest MemoBackupTest MemoTextFormatTest MemoBlocksTest MemoTableTest MemoSketchTest TodoTest GoalDownTabooTest LovePhotoPruneTest LearningPolicyTest LearningBindingsTest CardDataTest HomeVisibilityTest SyncTargetTest LocalArchiveTest LegacySnapshotParserTest TranslationTest com.afs.host.plugins.PluginManifestTest com.afs.host.plugins.PluginSessionTest com.afs.host.plugins.PluginBoundsTest com.afs.host.plugins.PluginPrepareTest; do
+ for TEST in ToolShelfModelTest FrameBudgetTest ScreenUsageTest ScreenLockTest PageRuleTest CheckinPenaltyTest RestReminderTest LockPlanTest UnlockCodeTest KeywordRuleTest KeyGateTest CapabilityTest PenaltyTimingTest AppUsageQuotaTest DailyQuotaTest MasterSwitchTest ProtectedConfigTest AiAdjustmentStoreTest AiPatchTest PercentTextTest DayBoundaryTest TimeWindowTest TemporaryPardonTest TabooStoreTest FreezeWarnTest NetWindowTest NetFallbackTest NetSlotTest ProxyRulesTest FocusPlanTest FocusAllowlistTest PomodoroUsageTest AiProtocolTest UpdateCheckTest CalendarDataTest FreezeRuleTest RuleParityTest LedgerMergeTest CrossContractTest MemoryTest MemoryFlashcardsTest MemoryStatsTest MemoryMomoModelTest MemorySwipeTest SpeechTest MemoryAuthoringTest AppPluginTest TabOrderTest FreezeSlotTest QuizTest QuizImportTest QuizReviewTest DockSpringTest AppearanceTest MemoTest MemoEditorTest MemoChecklistTest MemoLibraryTest MemoBackupTest MemoTextFormatTest MemoBlocksTest MemoTableTest MemoSketchTest TodoTest GoalDownTabooTest LovePhotoPruneTest LearningPolicyTest LearningBindingsTest CardDataTest HomeVisibilityTest SyncTargetTest LocalArchiveTest LegacySnapshotParserTest TranslationTest com.afs.host.plugins.PluginManifestTest com.afs.host.plugins.PluginSessionTest com.afs.host.plugins.PluginBoundsTest com.afs.host.plugins.PluginPrepareTest; do
   case "$TEST" in
     *.*) CLASS="$TEST" ;;
     *) CLASS="com.afs.guard.$TEST" ;;

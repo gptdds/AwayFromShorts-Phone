@@ -21,6 +21,8 @@ public final class AchievementActivity extends ThemedActivity {
 
     private Ui ui;
     private LinearLayout body;
+    /** 入场只播一次：onResume 会重建整页内容，标记由字段而不是 View tag 兜住。 */
+    private boolean entrancePlayed;
 
     @Override protected void onCreate(Bundle state) {
         super.onCreate(state);
@@ -83,6 +85,11 @@ public final class AchievementActivity extends ThemedActivity {
         body.addView(foot);
 
         setContentView(scroll);
+        if (!entrancePlayed) {
+            entrancePlayed = true;
+            // 顶栏和页面标题不参与：它们是骨架，不是内容。
+            Entrance.stagger(body, 2);
+        }
     }
 
     private View header() {

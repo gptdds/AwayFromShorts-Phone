@@ -27,6 +27,8 @@ public class QuizActivity extends ThemedActivity {
         if(pageActive)action.run();else deferredUi.add(action);
     });}
     private boolean managementMode;
+    /** 已经播过入场的页面：按页面记，切页才重播，做题翻页这类同页重建不重播。 */
+    private final java.util.Set<String> entrancePlayed=new java.util.HashSet<>();
     private long homeRevision=-1;
     private String homeDate="";
     private String homeLink="";
@@ -123,6 +125,25 @@ public class QuizActivity extends ThemedActivity {
         back.setPadding(0,ui.dp(10),0,ui.dp(18));back.setOnClickListener(v->onBackPressed());body.addView(back);
         }
         if(managementMode||!"home".equals(page)){body.addView(ui.title(title));hint(body,subtitle);}
+        scheduleEntrance();
+    }
+    /**
+     * 各页面都在 base() 之后才往 body 里填内容，没有统一的「填完」回调，
+     * 所以挂到首帧之前：那时这一页的同步内容已经全部就位。
+     * skip 取此刻的子项数 —— 返回行、标题、说明行由 base() 固定在最前面，是骨架不是内容。
+     */
+    private void scheduleEntrance(){
+        final String key=page+"|"+managementMode;
+        if(!entrancePlayed.add(key))return;
+        final LinearLayout target=body;final int skip=target.getChildCount();
+        target.getViewTreeObserver().addOnPreDrawListener(new android.view.ViewTreeObserver.OnPreDrawListener(){
+            @Override public boolean onPreDraw(){
+                android.view.ViewTreeObserver observer=target.getViewTreeObserver();
+                if(observer.isAlive())observer.removeOnPreDrawListener(this);
+                if(!isFinishing()&&target.getParent()!=null)Entrance.stagger(target,skip);
+                return true;
+            }
+        });
     }
     private TextView text(String s,int size,int color){TextView t=new TextView(this);t.setText(s);t.setTextSize(size);t.setTextColor(color);t.setLineSpacing(ui.dp(3),1);return t;}
     private void hint(LinearLayout parent,String s){TextView t=text(s,13,ui.text2());t.setPadding(0,ui.dp(8),0,ui.dp(14));parent.addView(t);}

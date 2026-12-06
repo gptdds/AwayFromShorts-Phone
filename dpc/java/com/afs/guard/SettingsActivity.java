@@ -44,6 +44,8 @@ public final class SettingsActivity extends ThemedActivity {
 
     private Ui ui;
     private LinearLayout body;
+    /** 入场只播一次：onResume 与各处回调都会重建整页，标记放在字段上。 */
+    private boolean entrancePlayed;
     private final Handler main = new Handler(Looper.getMainLooper());
     private boolean destroyed;
     private TextView updateLine;
@@ -176,6 +178,11 @@ public final class SettingsActivity extends ThemedActivity {
 
         setContentView(scroll);
         PageScrollState.restore(this, position);
+        if (!entrancePlayed) {
+            entrancePlayed = true;
+            // 顶栏和页面标题是骨架，不参与入场。
+            Entrance.stagger(body, 2);
+        }
     }
 
     private void toggleMasterSwitch() {

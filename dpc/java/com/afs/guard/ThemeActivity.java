@@ -45,6 +45,8 @@ public final class ThemeActivity extends ThemedActivity {
     private FontAdapter fontAdapter;
     private String query="";
     private boolean fontsReady;
+    /** 入场只播一次：rebuildInPlace 是改设置后的原地重建，重播会打断正在进行的操作。 */
+    private boolean entrancePlayed;
     private LinearLayout skinOptions;
     private java.util.List<com.afs.guard.style.RendererFactory> skinStyles;
     private final java.util.List<LinearLayout> skinOptionViews=new ArrayList<>();
@@ -102,6 +104,7 @@ public final class ThemeActivity extends ThemedActivity {
             restoreScrollOnPreDraw(y,bottom);
             if(saved.containsKey("picker")){Integer old=saved.containsKey("editing")?saved.getInt("editing"):null;int draft=saved.getInt("picker");scroll.post(()->openColor(old,draft));}
         }
+        if(!entrancePlayed){entrancePlayed=true;Entrance.stagger(body);}
     }
 
     /** 在当前 Activity 里重建主题页内容（不销毁窗口）：改颜色/玻璃/底栏这类设置不再闪一下。 */

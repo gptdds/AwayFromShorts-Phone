@@ -556,6 +556,8 @@ public class HistoryActivity extends ThemedActivity {
         renderPluginEntries();
 
         setContentView(sc);
+        // 页面标题是骨架；从第一张卡开始才是内容。
+        Entrance.stagger(body, 1);
         try {
             getWindow().setStatusBarColor(BG);
             getWindow().getDecorView().setSystemUiVisibility(

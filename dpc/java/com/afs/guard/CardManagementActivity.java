@@ -17,6 +17,8 @@ import java.util.*;
 public class CardManagementActivity extends ThemedActivity {
     public static final String EXTRA_MANAGE="card_management";
     private Ui ui;private LinearLayout body;private String category="",renderedCategory;
+    /** 已播过入场的分类：切分类等于换了一页内容，新内容要重新入场。 */
+    private String entranceCategory;
     private Bundle categoryScroll=new Bundle();private boolean resumedOnce;
     private boolean resumed;
     private TextView linkageState,linkageElapsed,rewardRemaining;
@@ -57,6 +59,8 @@ public class CardManagementActivity extends ThemedActivity {
         try{if("love".equals(category))love();else if("summary".equals(category))summary();else if("checkin".equals(category))checkinSettings();else home();}
         catch(RuntimeException e){base(T.s("卡管理"));hint(body,e.getMessage());}
         renderedCategory=category;PageScrollState.restore(this,categoryScroll.getBundle(category));
+        // back 与标题由 base() 固定在最前面，不参与入场。
+        if(!category.equals(entranceCategory)){entranceCategory=category;Entrance.stagger(body,2);}
         if(resumed)startLinkageRefresh();
     }
     private void home(){

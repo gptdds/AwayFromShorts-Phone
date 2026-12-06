@@ -16,6 +16,8 @@ public final class DailyQuotaActivity extends ThemedActivity {
     private final Map<String,String> names=new HashMap<>();private final Map<TextView,String> counters=new HashMap<>();private final List<View> controls=new ArrayList<>();private final Map<TextView,UsageQuotaProgress> bars=new HashMap<>();
     /** 跨设备格子的明细行：group id → 那一块 TextView。 */
     private final Map<TextView,String> lanDetails=new LinkedHashMap<>();
+    /** 入场只播一次：render() 会被各处回调反复重入，标记放在字段上。 */
+    private boolean entrancePlayed;
     private final Runnable tick=new Runnable(){public void run(){refreshLabels();handler.postDelayed(this,1000);}};
     @Override protected void onCreate(Bundle state){super.onCreate(state);ui=new Ui(this);render();
         worker.execute(()->{Set<String> found=new HashSet<>();Map<String,String> labels=new HashMap<>();for(android.content.pm.ApplicationInfo app:getPackageManager().getInstalledApplications(0))if(!app.packageName.equals(getPackageName())&&getPackageManager().getLaunchIntentForPackage(app.packageName)!=null){found.add(app.packageName);labels.put(app.packageName,Guard.labelOf(getPackageManager(),app.packageName));}
@@ -93,6 +95,7 @@ public final class DailyQuotaActivity extends ThemedActivity {
         if(d.groups().length()==0)hint(body,T.s("尚未设置每日限额。一个格子可以只放一个应用，也可以放多个应用共用一份。"));
         action(body,T.s("＋ 添加限额格子"),ALWAYS,()->edit(null,new LinkedHashSet<>(),null));hint(body,T.s("守护运行时约每5秒检查额度。默认只计前台，锁屏、灭屏不计时；勾了「挂后台计时」的应用，切到后台只要还在跑（前台服务在运行）就照计，关掉就停。额度耗尽会立刻冻结对应格子的应用，热爱奖励不抵扣。未授予使用情况访问权限时额度照常保存，但暂不计时、不冻结。"));
         setContentView(FloatingNav.wrap(this,scroll,2));FloatingNav.fullscreen(this);PageScrollState.restore(this,position);refreshLabels();
+        if(!entrancePlayed){entrancePlayed=true;Entrance.stagger(body,2);}
     }
     private void refreshLabels(){if(window==null)return;Calendar now=GuardClock.now(this);boolean allowed=DailyQuotaData.editable(now,TimeWindow.start(this),TimeWindow.end(this));window.setText(allowed?T.s("随时可修改 · 当天已用时间保留"):T.s("现在只能加 · 移除或减少要等 ")+new java.text.SimpleDateFormat("MM-dd HH:mm",Locale.CHINA).format(new Date(DailyQuotaData.nextEdit(now,TimeWindow.start(this),TimeWindow.end(this)))));window.setTextColor(allowed?ui.accent():ui.red());for(View control:controls){control.setEnabled(allowed);control.setAlpha(allowed?1f:.45f);}
         DailyQuotaData data=DailyQuotaStore.snapshot(this);for(Map.Entry<TextView,String> row:counters.entrySet())for(int i=0;i<data.groups().length();i++){JSONObject group=data.groups().optJSONObject(i);if(row.getValue().equals(group.optString("id"))){row.getKey().setText(DailyQuotaStore.description(this,data,group));bars.get(row.getKey()).bind(data.used(group),group.optInt("minutes")*60000L,DailyQuotaStore.readable(this,data),data.enabled());}}

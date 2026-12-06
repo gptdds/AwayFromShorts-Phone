@@ -41,6 +41,17 @@ public class ThemedActivity extends Activity {
     };
     private final Runnable applyTypography=()->{if(decor!=null)ThemeStore.typography(decor);};
     /**
+     * 按压反馈兜底：页面里直接 new 出来再 setOnClickListener 的 View 没有走 Ui 工厂，
+     * 拿不到按压反馈。布局后扫一遍补上；和 typography 一样合并到下一帧，
+     * 避免同一轮布局里反复遍历整棵视图树。
+     */
+    private final Runnable applyPressFeedback=()->{if(decor instanceof ViewGroup)PressFeedback.sweep((ViewGroup)decor);};
+    private final ViewTreeObserver.OnGlobalLayoutListener pressSweep=()->{
+        if(decor==null)return;
+        decor.removeCallbacks(applyPressFeedback);
+        decor.post(applyPressFeedback);
+    };
+    /**
      * 同一轮布局里可能连续来好几次回调；合并成一次挂到下一帧再走，
      * 避免每次 layout 都把整棵 View 树按字体/网格遍历两遍（切页时最明显的白工）。
      */
@@ -63,7 +74,7 @@ public class ThemedActivity extends Activity {
         getWindow().setWindowAnimations(0);
     }
     @Override protected void onPostCreate(Bundle saved){
-        super.onPostCreate(saved);decor=getWindow().getDecorView();decor.getViewTreeObserver().addOnGlobalLayoutListener(typography);ThemeStore.typography(decor);
+        super.onPostCreate(saved);decor=getWindow().getDecorView();decor.getViewTreeObserver().addOnGlobalLayoutListener(typography);decor.getViewTreeObserver().addOnGlobalLayoutListener(pressSweep);ThemeStore.typography(decor);
     }
     private void applyStyle(){
         try{
@@ -76,7 +87,7 @@ public class ThemedActivity extends Activity {
     @Override protected void onResume(){GuardClock.pin(this);super.onResume();MotionPolicy.add(this,motionChanged);onMotionPolicyChanged();if(!isFinishing()&&!ThemeStore.signature(this).equals(appearanceSignature))recreate();}
     protected final void resetPageScroll(){pageScroll=null;}
     @Override protected void onPostResume(){super.onPostResume();styleResumed=true;getSharedPreferences(Ui.SP,0).registerOnSharedPreferenceChangeListener(styleChanged);com.afs.guard.style.EffectQualityManager.addListener(refreshStyle);frameMetrics=new com.afs.guard.style.FrameMetricsWatcher(getWindow());applyStyle();PageScrollState.restore(this,pageScroll);pageScroll=null;}
-    @Override protected void onPause(){styleResumed=false;if(frameMetrics!=null){frameMetrics.close();frameMetrics=null;}com.afs.guard.style.EffectQualityManager.removeListener(refreshStyle);getSharedPreferences(Ui.SP,0).unregisterOnSharedPreferenceChangeListener(styleChanged);if(decor!=null){decor.removeCallbacks(refreshStyle);com.afs.guard.style.StyleManager.release((ViewGroup)decor);}FloatingNav.cancelPending(this);MotionPolicy.remove(motionChanged);pageScroll=PageScrollState.capture(this);super.onPause();}
+    @Override protected void onPause(){styleResumed=false;if(frameMetrics!=null){frameMetrics.close();frameMetrics=null;}com.afs.guard.style.EffectQualityManager.removeListener(refreshStyle);getSharedPreferences(Ui.SP,0).unregisterOnSharedPreferenceChangeListener(styleChanged);if(decor!=null){decor.removeCallbacks(refreshStyle);decor.removeCallbacks(applyPressFeedback);com.afs.guard.style.StyleManager.release((ViewGroup)decor);}FloatingNav.cancelPending(this);MotionPolicy.remove(motionChanged);pageScroll=PageScrollState.capture(this);super.onPause();}
     @Override protected void onSaveInstanceState(Bundle out){out.putBundle("afs_page_scroll",pageScroll!=null?pageScroll:PageScrollState.capture(this));super.onSaveInstanceState(out);}
     /** 页面自己已经按新主题重建过了：记下新签名，免得下一次 onResume 再整页 recreate 闪一下。 */
     protected final void markAppearanceApplied(){appearanceSignature=ThemeStore.signature(this);}
@@ -87,7 +98,7 @@ public class ThemedActivity extends Activity {
             decor.removeCallbacks(refreshStyle);
             com.afs.guard.style.StyleManager.release((ViewGroup)decor);
             decor.removeCallbacks(applyTypography);
-            if(decor.getViewTreeObserver().isAlive())decor.getViewTreeObserver().removeOnGlobalLayoutListener(typography);
+            if(decor.getViewTreeObserver().isAlive()){decor.getViewTreeObserver().removeOnGlobalLayoutListener(typography);decor.getViewTreeObserver().removeOnGlobalLayoutListener(pressSweep);}
         }
         super.onDestroy();
     }

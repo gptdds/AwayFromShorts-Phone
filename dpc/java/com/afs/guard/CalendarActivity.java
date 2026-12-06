@@ -38,6 +38,8 @@ public final class CalendarActivity extends ThemedActivity {
     private Ui ui;
     private ScrollView scroll;
     private LinearLayout body;
+    /** 入场只播一次：render() 会 removeAllViews 重建，标记放在字段上。 */
+    private boolean entrancePlayed;
 
     private int year;
     private int month;
@@ -125,6 +127,11 @@ public final class CalendarActivity extends ThemedActivity {
         body.addView(weekRow());
         body.addView(gridCard(), ui.gap(14));
         body.addView(summaryCard(), ui.gap(14));
+        if (!entrancePlayed) {
+            entrancePlayed = true;
+            // 顶栏、标题、说明行是骨架；从月份切换条开始才是内容。
+            Entrance.stagger(body, 3);
+        }
     }
 
     private View header() {

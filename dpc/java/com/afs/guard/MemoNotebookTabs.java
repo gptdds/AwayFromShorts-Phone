@@ -56,7 +56,7 @@ final class MemoNotebookTabs extends HorizontalScrollView {
         float from=capsule.getTranslationX(),to=target.getLeft(),old=capsule.width;int width=target.getWidth();
         final boolean canScroll=!touching;
         int scrollFrom=getScrollX(),scrollTo=Math.max(0,target.getLeft()-(getWidth()-width)/2);
-        if(animate&&MotionPolicy.enabled(getContext())){animation=ValueAnimator.ofFloat(0,1);animation.setDuration(180);animation.setInterpolator(new android.view.animation.DecelerateInterpolator());
+        if(animate&&MotionPolicy.enabled(getContext())&&com.afs.guard.style.EffectQualityManager.resolve(getContext()).allowMotion()){animation=ValueAnimator.ofFloat(0,1);animation.setDuration(Motion.ENTER);animation.setInterpolator(Motion.OUT);
             animation.addUpdateListener(value->{float f=(float)value.getAnimatedValue();place(from+(to-from)*f,old+(width-old)*f);if(canScroll&&!touching)scrollTo(Math.round(scrollFrom+(scrollTo-scrollFrom)*f),0);});animation.start();
         }else{place(to,width);if(!touching)scrollTo(scrollTo,0);}
     }

@@ -85,6 +85,8 @@ public final class MemoActivity extends ThemedActivity {
     private EditText search;
     private ScrollView listScroll;
     private LinearLayout listBody;
+    /** 入场只播一次：搜索和筛选每敲一下都会 refreshList 重排，不能每次都重播。 */
+    private boolean entrancePlayed;
     private PopupWindow cardMenu;
     private MemoNotebookTabs notebookTabs;
 
@@ -314,6 +316,11 @@ public final class MemoActivity extends ThemedActivity {
         if (listScroll != null) {
             final int target = toTop ? 0 : keep;
             listScroll.post(() -> listScroll.scrollTo(0, target));
+        }
+        if (!entrancePlayed) {
+            entrancePlayed = true;
+            // listBody 里全是内容卡，没有固定骨架行。
+            Entrance.stagger(listBody);
         }
     }
 

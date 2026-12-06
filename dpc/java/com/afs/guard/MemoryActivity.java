@@ -211,6 +211,8 @@ public class MemoryActivity extends ThemedActivity {
      */
     private final java.util.Map<String, Bundle> pageScrollCache = new java.util.HashMap<>();
     private String renderedScrollKey;
+    /** 已经播过入场的页面：按页面记，切页才重播，同页刷新不重播。 */
+    private final java.util.Set<String> entrancePlayed = new java.util.HashSet<>();
 
     private String scrollKey() { return "cards".equals(page) ? "cards|" + deck : page; }
 
@@ -242,6 +244,31 @@ public class MemoryActivity extends ThemedActivity {
             body.addView(row);
         } else if (!"home".equals(page)) body.addView(ui.title(title));
         if (!subtitle.isEmpty()) hint(body, subtitle);
+        scheduleEntrance();
+    }
+
+    /**
+     * 各页面都是在 base() 之后才往 body 里填内容，没有统一的「填完」回调，
+     * 所以挂到首帧之前：那时这一页的同步内容已经全部就位。
+     * skip 取此刻的子项数 —— 顶栏、标题、说明行由 base() 固定在最前面，是骨架不是内容。
+     */
+    private void scheduleEntrance() {
+        final String key = scrollKey();
+        if (!entrancePlayed.add(key)) {
+            return;
+        }
+        final LinearLayout target = body;
+        final int skip = target.getChildCount();
+        target.getViewTreeObserver().addOnPreDrawListener(new android.view.ViewTreeObserver.OnPreDrawListener() {
+            @Override public boolean onPreDraw() {
+                android.view.ViewTreeObserver observer = target.getViewTreeObserver();
+                if (observer.isAlive()) observer.removeOnPreDrawListener(this);
+                if (!isFinishing() && target.getParent() != null) {
+                    Entrance.stagger(target, skip);
+                }
+                return true;
+            }
+        });
     }
     private TextView hint(LinearLayout parent, String text) {
         TextView t = ui.sub(text); t.setLineSpacing(ui.dp(4), 1); t.setPadding(0, ui.dp(8), 0, ui.dp(12));

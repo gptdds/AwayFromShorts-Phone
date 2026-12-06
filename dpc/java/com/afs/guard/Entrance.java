@@ -78,6 +78,31 @@ final class Entrance {
     }
 
     /**
+     * 适配器行入场：给 ListView / RecyclerView 的 getView 用。
+     *
+     * 与 {@link #stagger} 的差别是这里没有容器可遍历，位置由调用方给。
+     * 复用行不重播：convertView 上带着「已播过」的标记，滚回来的行直接显示，
+     * 否则滚动时每一行都会重新浮起，列表就没法读了。
+     */
+    static void row(View row, int position) {
+        if (row == null || position < 0) {
+            return;
+        }
+        if (Boolean.TRUE.equals(row.getTag(R.id.afs_entrance_played))) {
+            return;
+        }
+        row.setTag(R.id.afs_entrance_played, Boolean.TRUE);
+        if (position >= MAX_STAGGERED) {
+            return;
+        }
+        if (!MotionPolicy.enabled(row.getContext())
+                || !EffectQualityManager.resolve(row.getContext()).allowMotion()) {
+            return;
+        }
+        play(row, position * STAGGER_MS);
+    }
+
+    /**
      * 清掉入场状态。
      *
      * 页面整体重建（切主题、换语言）时调一次，让新内容重新走一遍入场，
