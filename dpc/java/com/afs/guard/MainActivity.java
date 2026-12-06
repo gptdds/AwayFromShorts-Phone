@@ -72,24 +72,34 @@ public class MainActivity extends ThemedActivity {
         displayPublished=sequence;displayCountFailed=count==null;if(count!=null)displayBlockedCount=count;
         updateStatusText();
     }
+    /** render() 每秒跑一次：文本没变就不重设，省掉无谓的重排。 */
+    private static void setTextIfChanged(TextView view, String value){
+        if(view!=null&&!value.contentEquals(view.getText()))view.setText(value);
+    }
+
     private void updateStatusText(){
         if(statusText==null)return;
-        String count=displayBlockedCount==null?(displayCountFailed?T.s("统计失败，稍后重试"):T.s("统计中")):displayBlockedCount+T.s(" 个")+(displayCountFailed?T.s("（更新失败）"):"");
-        statusText.setText(T.s("应用 ")+statusTotal+T.s(" 个 · 实际冻结 ")+count+T.s("\n关键应用 ")+statusKeys+T.s(" 个 · ")+(statusOwner?T.s("设备管理已启用"):T.s("未取得设备所有者权限"))+T.s("\n计划切换 ")+nextSwitchText+T.s("\n学习和额度要求仍按各自规则执行"));
-        statusText.setTextColor(statusOwner?ui.text2():ui.red());
+        setTextIfChanged(metricApps,String.valueOf(statusTotal));
+        setTextIfChanged(metricKeys,String.valueOf(statusKeys));
+        // 冻结数要等系统统计回来；失败时只给一个破折号，别把"统计失败"这种要读的话塞进数字位。
+        setTextIfChanged(metricFrozen,displayBlockedCount==null?(displayCountFailed?"—":"…")
+                :String.valueOf(displayBlockedCount));
+        setTextIfChanged(countdownValue,nextSwitchValue);
+        setTextIfChanged(statusText,nextSwitchLabel+(displayCountFailed?T.s(" · 统计失败，稍后重试"):""));
     }
     private void stopDisplayCount(){displayActive=false;displayGeneration++;MainDisplayCount.cancel(this);}
     @Override protected void onDestroy(){stopDisplayCount();super.onDestroy();}
     private TextView statusChip;
-    /** 上一轮 render() 写进 chip 的文案；值没变就不重设背景，也不重播过渡。 */
+    private TextView statusDot;
+    private TextView countdownValue;
+    private TextView metricApps, metricFrozen, metricKeys;
+    /** 上一轮 render() 写进状态主标题的文案；值没变就不重设颜色，也不重播过渡。 */
     private String lastChipText;
     private long nextSwitchSecond = -1L;
-    private String nextSwitchText = "—";
+    private String nextSwitchValue = "—";
+    private String nextSwitchLabel = "";
     private TextView lockNote;
-    private TextView checkinTitle;
-    private TextView checkinSub;
     private TextView foot;
-    private LinearLayout checkinCard;
     private FrostView frost;
     private SplashView splash;
     private static boolean startupShown;
@@ -152,6 +162,18 @@ public class MainActivity extends ThemedActivity {
         bar.setGravity(Gravity.CENTER_VERTICAL);
         bar.addView(ui.title(T.s("守卫")), new LinearLayout.LayoutParams(0,-2,1f));
 
+        // 日期是这一页唯一的时间锚点：守卫的规则全都按"今天"算，
+        // 顶栏不写日期，用户就得自己去想今天周几、现在几点。
+        TextView date = new TextView(this);
+        date.setTextSize(12);
+        date.setTextColor(ui.text3());
+        date.setText(new java.text.SimpleDateFormat(T.s("M月d日 EEEE"), java.util.Locale.CHINA)
+                .format(new java.util.Date()));
+        LinearLayout.LayoutParams dateLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        dateLp.rightMargin = ui.dp(12);
+        bar.addView(date, dateLp);
+
         View settingsBtn = ui.amap?new AmapStyle.Icon(this,T.s("设置"),ui.text()):ui.settingsButton(ui.text2(), ui.surface());
         if(ui.amap){settingsBtn.setLayoutParams(new LinearLayout.LayoutParams(ui.dp(34),ui.dp(34)));settingsBtn.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_YES);}
         else settingsBtn.setLayoutParams(new LinearLayout.LayoutParams(ui.dp(34), ui.dp(34)));
@@ -174,50 +196,68 @@ public class MainActivity extends ThemedActivity {
             statusCard.addView(hero,new LinearLayout.LayoutParams(-1,-2));
         }
 
-        LinearLayout statusHead = new LinearLayout(this);
-        statusHead.setOrientation(LinearLayout.HORIZONTAL);
-        statusHead.setGravity(Gravity.CENTER_VERTICAL);
-
-        TextView dot = new TextView(this);
-        dot.setText("◉");
-        dot.setTextSize(10);
-        dot.setTextColor(ui.text2());
-        dot.setGravity(Gravity.CENTER);
-        statusHead.addView(dot, new LinearLayout.LayoutParams(ui.dp(26), ui.dp(26)));
-
-        TextView st = new TextView(this);
-        st.setText(T.s("运行状态"));
-        st.setTextSize(15);
-        st.setTypeface(Typeface.DEFAULT_BOLD);
-        st.setTextColor(ui.text());
-        SwissTypography.role(st,SwissTypography.Role.SECTION);
-        LinearLayout.LayoutParams stLp = new LinearLayout.LayoutParams(0,
-                ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
-        stLp.leftMargin = ui.dp(8);
-        statusHead.addView(st, stLp);
-
-        statusChip = ui.chip("—", ui.text(), ui.surface2());
-        statusHead.addView(statusChip);
-        statusCard.addView(statusHead);
-
-        statusText = new TextView(this);
-        statusText.setTextSize(13);
-        statusText.setTextColor(ui.text2());
-        statusText.setLineSpacing(ui.dp(5), 1f);
-        statusText.setMaxLines(6);
-        LinearLayout.LayoutParams stlp = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        stlp.topMargin = ui.dp(10);
-        statusCard.addView(statusText, stlp);
-
+        /* 警告条：全屏蔽或首次配置时出现，占卡片最上面，不和正文混排。 */
         lockNote = new TextView(this);
         lockNote.setTextSize(12);
         lockNote.setTextColor(ui.red());
         lockNote.setLineSpacing(ui.dp(4), 1f);
+        lockNote.setPadding(ui.dp(12), ui.dp(9), ui.dp(12), ui.dp(9));
+        lockNote.setBackground(ui.round(ui.soft(ui.red(), .93f), 10f));
+        lockNote.setVisibility(View.GONE);
         LinearLayout.LayoutParams lnlp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        lnlp.topMargin = ui.dp(10);
+        lnlp.bottomMargin = ui.dp(14);
         statusCard.addView(lockNote, lnlp);
+
+        /* 状态主标题：一眼读出"现在冻没冻"，不再藏在右上角的胶囊里。 */
+        LinearLayout statusHead = new LinearLayout(this);
+        statusHead.setOrientation(LinearLayout.HORIZONTAL);
+        statusHead.setGravity(Gravity.CENTER_VERTICAL);
+
+        statusDot = new TextView(this);
+        statusDot.setText("●");
+        statusDot.setTextSize(9);
+        statusDot.setTextColor(ui.text3());
+        statusDot.setGravity(Gravity.CENTER);
+        statusHead.addView(statusDot, new LinearLayout.LayoutParams(ui.dp(18), ui.dp(24)));
+
+        statusChip = new TextView(this);
+        statusChip.setText("—");
+        statusChip.setTextSize(21);
+        statusChip.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+        statusChip.setTextColor(ui.text());
+        statusHead.addView(statusChip, new LinearLayout.LayoutParams(0,
+                ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        statusCard.addView(statusHead);
+
+        /* 倒计时：这一页唯一的时间敏感信息，给它主视觉。 */
+        countdownValue = new TextView(this);
+        countdownValue.setText("—");
+        countdownValue.setTextSize(34);
+        countdownValue.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+        countdownValue.setTextColor(ui.text());
+        countdownValue.setIncludeFontPadding(false);
+        LinearLayout.LayoutParams cvlp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        cvlp.topMargin = ui.dp(14);
+        statusCard.addView(countdownValue, cvlp);
+
+        statusText = new TextView(this);
+        statusText.setTextSize(12);
+        statusText.setTextColor(ui.text3());
+        LinearLayout.LayoutParams stlp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        stlp.topMargin = ui.dp(4);
+        statusCard.addView(statusText, stlp);
+
+        /* 三指标：配置数据退到次要位置，数字加粗、标签用三级文字。 */
+        statusCard.addView(ui.divider());
+        LinearLayout metrics = new LinearLayout(this);
+        metrics.setOrientation(LinearLayout.HORIZONTAL);
+        metricApps = metric(metrics, T.s("应用"));
+        metricFrozen = metric(metrics, T.s("冻结"));
+        metricKeys = metric(metrics, T.s("关键"));
+        statusCard.addView(metrics);
 
         statusCard.setOnClickListener(new View.OnClickListener() {
             public void onClick(View v) {
@@ -289,6 +329,29 @@ public class MainActivity extends ThemedActivity {
             SplashView reveal=splash;
             reveal.post(()->{if(splash==reveal&&!isFinishing())reveal.play(()->handOver(shell));});
         }
+    }
+
+    /** 一个指标：数字在上、标签在下，等宽铺开。返回数字控件，值由 render() 填。 */
+    private TextView metric(LinearLayout parent, String label) {
+        LinearLayout cell = new LinearLayout(this);
+        cell.setOrientation(LinearLayout.VERTICAL);
+        TextView value = new TextView(this);
+        value.setText("—");
+        value.setTextSize(18);
+        value.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+        value.setTextColor(ui.text());
+        cell.addView(value);
+        TextView tag = new TextView(this);
+        tag.setText(label);
+        tag.setTextSize(11);
+        tag.setTextColor(ui.text3());
+        LinearLayout.LayoutParams tlp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        tlp.topMargin = ui.dp(2);
+        cell.addView(tag, tlp);
+        parent.addView(cell, new LinearLayout.LayoutParams(0,
+                ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        return value;
     }
 
     private boolean startupAnimationEnabled(){
@@ -427,19 +490,18 @@ public class MainActivity extends ThemedActivity {
 
         // render() 每秒跑一次：文案没变就整段跳过，既不重设背景也不重播过渡。
         String chipText = owner
-                ? (GuardService.healthy() ? T.s("运行中") : T.s("守护未就绪"))
+                ? (GuardService.healthy() ? T.s("守护中") : T.s("守护未就绪"))
                 : T.s("未启用");
         if (!chipText.equals(lastChipText)) {
             boolean changed = lastChipText != null;
             lastChipText = chipText;
             statusChip.setText(chipText);
-            if (owner) {
-                statusChip.setTextColor(ui.dark ? 0xFF66D9A0 : 0xFF0E8A50);
-                statusChip.setBackground(ui.round(ui.dark ? 0xFF16302A : 0xFFE3F7EC, 99f));
-            } else {
-                statusChip.setTextColor(ui.dark ? 0xFFFF9A94 : 0xFFC0392B);
-                statusChip.setBackground(ui.round(ui.dark ? 0xFF37212A : 0xFFFCE9E8, 99f));
-            }
+            int stateColor = owner
+                    ? (ui.dark ? 0xFF66D9A0 : 0xFF0E8A50)
+                    : (ui.dark ? 0xFFFF9A94 : 0xFFC0392B);
+            // 主标题用正文色，圆点带状态色：正常时不刺眼，出问题时红字自己会说话。
+            statusChip.setTextColor(owner ? ui.text() : stateColor);
+            statusDot.setTextColor(stateColor);
             // 状态真的翻转才过渡：旧态淡出、新态上浮 4dp 落位。
             if (changed && MotionPolicy.enabled(this)) {
                 statusChip.animate().cancel();
@@ -456,9 +518,17 @@ public class MainActivity extends ThemedActivity {
         if (second != nextSwitchSecond) {
             nextSwitchSecond = second;
             long flip = total == 0 ? 0L : Guard.nextScheduledChange(this);
-            nextSwitchText = flip == 0L ? T.s("无计划切换") : com.afs.core.rules.TransitionText.remaining(now.getTimeInMillis(),flip)+" · "+
-                    new java.text.SimpleDateFormat("M/d HH:mm:ss", java.util.Locale.CHINA)
-                            .format(new java.util.Date(flip));
+            if (flip == 0L) {
+                nextSwitchValue = "—";
+                nextSwitchLabel = T.s("无计划切换");
+            } else {
+                nextSwitchValue = com.afs.core.rules.TransitionText.remaining(now.getTimeInMillis(), flip);
+                // 现在冻着 → 下次变化是解冻；没冻 → 下次是开始冻结。方向写清楚，
+                // 免得用户盯着倒计时还得猜它是往哪边变。
+                nextSwitchLabel = (dark ? T.s("后解冻") : T.s("后开始冻结")) + " · "
+                        + new java.text.SimpleDateFormat(T.s("M/d HH:mm"), java.util.Locale.CHINA)
+                                .format(new java.util.Date(flip));
+            }
         }
         statusOwner=owner;statusTotal=Guard.enforcedRules(this).size();statusKeys=RuleStore.keyApps(this).size();
         updateStatusText();
@@ -474,6 +544,11 @@ public class MainActivity extends ThemedActivity {
             lockNote.setVisibility(View.GONE);
         }
 
+        // 部署说明只在还没配好时给：配好之后每天显示就是噪音。
+        if (foot != null && !ui.amap) {
+            foot.setVisibility(owner && !grace ? View.GONE : View.VISIBLE);
+        }
+
         if (frost != null) {
             frost.setVisibility(dark && !grace ? View.VISIBLE : View.GONE);
         }
@@ -483,70 +558,6 @@ public class MainActivity extends ThemedActivity {
 
     }
 
-    /**
-     * 打卡卡：把"还剩几个目标"直接写在卡的副标题上。
-     * 数字来自上一次同步到本地的目标（不额外打网络），比单独一行说明有用得多 ——
-     * 没打卡的时候一打开 App 就能看见还欠几个。
-     *
-     * 学习联动也并到这里了（原来它是一张独立的卡，点进去是同一个页面）：
-     * 副标题会带「冻结中」/「⚠ 联动过期」/「等记账」，因为"现在到底冻不冻"
-     * 是打完卡之后唯一还想知道的事。
-     */
-    private String lastCheckinLabel = "";
-    private Boolean lastCheckinComplete;
-
-    private void styleCheckin() {
-        if (checkinCard == null) {
-            return;
-        }
-        // 手机自己就是学习台：数字直接从本机 study.json 算，没有远端这回事
-        int pend = StudyStore.pendingToday(this);
-        LearningLink.Progress memory = LearningLink.memory(this);
-        LearningLink.Progress quiz = LearningLink.quiz(this);
-        if (memory.available && memory.selected && !memory.complete()) pend++;
-        if (quiz.available && quiz.selected && !quiz.complete()) pend++;
-        boolean weeklyDue = CardStore.summaryPending(this,System.currentTimeMillis())!=null;
-        if (weeklyDue) pend++;
-        // 禁忌卡已经在打卡队列里了（每天第一张），它没答完就不能说"今天已经打完"
-        int tp = StudyGate.tabooPendingToday(this);
-
-        // 文案拼装在 StudyGate.checkinLabel 里（纯函数，离线有断言）
-        Calendar now = Calendar.getInstance();
-        int st = StudyGate.cardState(this, now);
-        boolean hold = StudyGate.activeNow(this, now);
-        String label = StudyGate.checkinLabel(pend, tp, st, hold);
-        if (label.startsWith("打卡 · ")) {
-            label = label.substring(5);
-        } else if (T.s("打卡").equals(label)) {
-            label = T.s("上滑卡片记一笔，今天还什么都没记");
-        }
-        if (!label.equals(lastCheckinLabel)) {
-            lastCheckinLabel = label;
-            checkinSub.setText(label);
-        }
-        boolean complete = (StudyStore.hasGoals(this) || memory.selected || quiz.selected || weeklyDue) && pend == 0 && tp == 0;
-        if (lastCheckinComplete == null || complete != lastCheckinComplete.booleanValue()) {
-            boolean changed = lastCheckinComplete != null;
-            int from = lastCheckinComplete != null && lastCheckinComplete.booleanValue() ? 0xFF16824B : 0xFFC83542;
-            int to = complete ? 0xFF16824B : 0xFFC83542;
-            lastCheckinComplete = complete;
-            if (!changed || !MotionPolicy.enabled(this)) {
-                checkinCard.setBackground(ui.round(to, 18f));
-            } else {
-                // 一天只翻一次的事件：红↔绿走颜色过渡，匀速，不带位移也不带过冲。
-                android.animation.ValueAnimator tint = android.animation.ValueAnimator.ofArgb(from, to);
-                tint.setDuration(MotionPolicy.duration(this, Motion.PANEL));
-                tint.setInterpolator(Motion.FADE);
-                tint.addUpdateListener(a -> checkinCard.setBackground(
-                        ui.round((Integer) a.getAnimatedValue(), 18f)));
-                tint.start();
-            }
-        }
-    }
-
-    private void openCheckin() {
-        CheckinActivity.open(this, ui.dark);
-    }
 
     private android.graphics.Paint grayPaint;
 

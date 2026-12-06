@@ -13,6 +13,12 @@ import android.view.View;
 /** Independently drawn visual language observed in Amap 17.02; no map SDK or brand assets. */
 final class AmapStyle {
     private AmapStyle(){}
+    /**
+     * 图标线宽（28 单位画布内）。纸面风格从 1.25 提到 1.5：
+     * 暖纸底色偏亮、对比度低于纯白，细线会显得发虚；加粗一档图标才立得住，
+     * 同时仍明显轻于卡片描边，不会和分隔线混在一起。
+     */
+    private static final float STROKE=1.5f;
     static Drawable page(Ui ui){return new Page(ui);}
     private static final class Page extends Drawable {
         private final Ui ui;private final Paint p=new Paint();
@@ -37,7 +43,7 @@ final class AmapStyle {
         }
     }
     static void glyph(Canvas c,Paint p,String kind,int color,boolean selected){
-        p.setShader(null);p.setColor(color);p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(1.25f);p.setStrokeJoin(Paint.Join.ROUND);p.setStrokeCap(Paint.Cap.ROUND);
+        p.setShader(null);p.setColor(color);p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(STROKE);p.setStrokeJoin(Paint.Join.ROUND);p.setStrokeCap(Paint.Cap.ROUND);
         int inside=(((color>>16)&255)*.2126+((color>>8)&255)*.7152+(color&255)*.0722)>180?0xFF101418:0xFFFFFFFF;
         if(T.s("使用时间统计").equals(kind)||T.s("屏幕使用统计").equals(kind)){
             c.drawLine(4,3,4,24,p);c.drawLine(4,24,25,24,p);c.drawRect(8,16,11,21,p);c.drawRect(15,10,18,21,p);c.drawRect(22,5,25,21,p);

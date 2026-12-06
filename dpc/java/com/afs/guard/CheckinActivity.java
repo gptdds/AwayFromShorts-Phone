@@ -943,6 +943,44 @@ public class CheckinActivity extends ThemedActivity {
         footHint.setTextColor(text3C);
     }
 
+    /**
+     * 卡片顶行：类型标签在左、序号在右。
+     * 原来只有目标卡和禁忌卡是两段式，其余卡把序号塞在标签后面三个空格里 ——
+     * 同一叠卡翻过去角标会跳位。统一成两段式。
+     */
+    private LinearLayout cardHead(String tag, int index, int color) {
+        LinearLayout top = new LinearLayout(this);
+        top.setOrientation(LinearLayout.HORIZONTAL);
+        top.setGravity(Gravity.CENTER_VERTICAL);
+        TextView name = new TextView(this);
+        name.setText(tag);
+        name.setTextColor(color);
+        name.setTextSize(11);
+        top.addView(name, new LinearLayout.LayoutParams(0,
+                ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        TextView idx = new TextView(this);
+        idx.setText((index + 1) + " / " + cards.size());
+        idx.setTextColor(color);
+        idx.setTextSize(11);
+        top.addView(idx);
+        return top;
+    }
+
+    /**
+     * 卡片底部的手势提示行。必须把控件挂到 {@link #cardHint} 上 ——
+     * 拖动时 {@link #hint} 会改写这一行；没挂的话那张卡拖起来没有任何文字反馈。
+     */
+    private TextView cardHintLine(String text, int color) {
+        TextView hint = new TextView(this);
+        hint.setText(text);
+        hint.setTextColor(color);
+        hint.setTextSize(13);
+        hint.setGravity(Gravity.START);
+        hint.setPadding(0, dp(22), 0, 0);
+        cardHint = hint;
+        return hint;
+    }
+
     /** 按队列项分派：黑卡走禁忌那套版式，白卡走目标那套。 */
     private View buildEntryCard(Entry e, int index) {
         View built = e.type == Entry.TABOO ? buildTabooCard(e, index)
@@ -965,29 +1003,37 @@ public class CheckinActivity extends ThemedActivity {
         box.setOrientation(LinearLayout.VERTICAL);
         box.setPadding(dp(20), dp(24), dp(20), dp(24));
         box.setBackground(cardBackground(done));
-        TextView tag = look.sub((e.type == Entry.MEMORY ? T.s("记忆卡") : T.s("刷题卡")) + "   " + (index + 1) + " / " + cards.size());
-        box.addView(tag);
+        box.addView(cardHead(e.type == Entry.MEMORY ? T.s("记忆卡") : T.s("刷题卡"), index, text3C));
         TextView title = look.title(e.type == Entry.MEMORY ? T.s("今日记忆目标") : T.s("今日刷题目标"));
         LinearLayout.LayoutParams titleParams = new LinearLayout.LayoutParams(-1, -2);
         titleParams.topMargin = dp(20); box.addView(title, titleParams);
-        TextView value = look.title(Math.min(p.done, p.target) + " / " + p.target);
+        // 进度数字当主角：走 NUMBER 角色（32sp 等宽数字），和目标卡的「+1」同一量级。
+        TextView value = new TextView(this);
+        value.setText(Math.min(p.done, p.target) + " / " + p.target);
+        value.setTextColor(done ? text2C : textC);
+        value.setTextSize(36);
         value.setGravity(Gravity.CENTER);
+        SwissTypography.role(value, SwissTypography.Role.NUMBER);
         box.addView(value, new LinearLayout.LayoutParams(-1, 0, 1f));
         TextView note = look.sub(done ? T.s("目标已完成") : e.type == Entry.MEMORY
                 ? T.s("请在记忆页面学习，完成后自动打卡") : T.s("请在刷题页面练习，完成后自动打卡"));
         box.addView(note);
+        // 这张卡不能上滑：写清楚，免得用户在上面反复试。
+        box.addView(cardHintLine(done ? T.s("已完成 · 左右推换卡")
+                : T.s("左右推换卡 · 完成后自动打卡"), text3C));
         return box;
     }
 
-    private LinearLayout specialCard(String tag,String title,String value,String note,int index,boolean done){
+    private LinearLayout specialCard(String tag,String title,String value,String note,String hint,int index,boolean done){
         LinearLayout box=new LinearLayout(this);box.setOrientation(LinearLayout.VERTICAL);box.setPadding(dp(20),dp(24),dp(20),dp(24));box.setBackground(cardBackground(done));
-        box.addView(look.sub(tag+"   "+(index+1)+" / "+cards.size()));TextView name=look.title(title);name.setPadding(0,dp(20),0,0);box.addView(name);
-        TextView amount=look.title(value);amount.setGravity(Gravity.CENTER);box.addView(amount,new LinearLayout.LayoutParams(-1,0,1));box.addView(look.sub(note));return box;
+        box.addView(cardHead(tag,index,text3C));TextView name=look.title(title);name.setPadding(0,dp(20),0,0);box.addView(name);
+        TextView amount=look.title(value);amount.setGravity(Gravity.CENTER);box.addView(amount,new LinearLayout.LayoutParams(-1,0,1));box.addView(look.sub(note));
+        box.addView(cardHintLine(hint,done?text3C:ACCENT));return box;
     }
     private View buildSummaryCard(Entry e,int index){CycleSummary.Period p=e.summary;return specialCard(T.s("总结卡"),p.cycleLabel+T.s("总结"),p.complete?T.s("已完成"):System.currentTimeMillis()>=p.endAt?T.s("待补总结"):T.s("待完成"),
-            p.start+T.s(" 至 ")+p.through+T.s("\n周期末 20:00 后未完成会延长冻结，跨周期仍需补完。"),index,p.complete);}
+            p.start+T.s(" 至 ")+p.through+T.s("\n周期末 20:00 后未完成会延长冻结，跨周期仍需补完。"),p.complete?T.s("已完成 · 左右推换卡"):T.s("左右推换卡 · 到总结页补完"),index,p.complete);}
     private View buildLoveCard(Entry e,int index){return specialCard(T.s("热爱卡"),e.love.optString("title"),T.s("拍照后攒一张券"),
-            T.s("上滑先拍一张照片，拍完才攒一张券，满 24 小时后可用。"),index,entryHandled(e));}
+            T.s("上滑先拍一张照片，拍完才攒一张券，满 24 小时后可用。"),entryHandled(e)?T.s("已领取 · 左右推换卡"):T.s("↑ 上滑拍一张照片"),index,entryHandled(e));}
 
     /** 待办卡：独立于学习，上滑完成、下滑自定义延时；不延长冻结，也不算学习进度。 */
     private View buildTodoCard(Entry e, int index) {
@@ -996,7 +1042,7 @@ public class CheckinActivity extends ThemedActivity {
         box.setOrientation(LinearLayout.VERTICAL);
         box.setPadding(dp(20), dp(24), dp(20), dp(24));
         box.setBackground(cardBackground(false));
-        box.addView(look.sub(T.s("待办卡") + "   " + (index + 1) + " / " + cards.size()));
+        box.addView(cardHead(T.s("待办卡"), index, text3C));
 
         TextView title = look.title(TodoStore.displayTitle(todo));
         title.setPadding(0, dp(18), 0, 0);
@@ -1024,10 +1070,8 @@ public class CheckinActivity extends ThemedActivity {
         meta.setGravity(Gravity.CENTER);
         box.addView(meta);
 
-        TextView hint = look.sub(T.s("↑ 完成    ↓ 延时"));
-        hint.setGravity(Gravity.CENTER);
-        hint.setPadding(0, dp(10), 0, 0);
-        box.addView(hint);
+        // 挂到 cardHint：待办卡原来用的是局部 hint 变量，拖动时没有文字反馈。
+        box.addView(cardHintLine(T.s("↑ 完成    ↓ 延时"), ACCENT));
         return box;
     }
 
@@ -1067,24 +1111,7 @@ public class CheckinActivity extends ThemedActivity {
         box.setBackground(cardBackground(done));
 
         // ---- 顶行：序号 ----
-        LinearLayout top = new LinearLayout(this);
-        top.setOrientation(LinearLayout.HORIZONTAL);
-        top.setGravity(Gravity.CENTER_VERTICAL);
-
-        TextView tag = new TextView(this);
-        tag.setText(T.s("目标卡"));
-        tag.setTextColor(text3C);
-        tag.setTextSize(11);
-        tag.setLetterSpacing(0.14f);
-        top.addView(tag, new LinearLayout.LayoutParams(0,
-                ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
-
-        TextView idx = new TextView(this);
-        idx.setText((index + 1) + " / " + cards.size());
-        idx.setTextColor(text3C);
-        idx.setTextSize(11);
-        top.addView(idx);
-        box.addView(top);
+        box.addView(cardHead(T.s("目标卡"), index, text3C));
 
         // ---- 目标名 ----
         TextView name = new TextView(this);
@@ -1101,8 +1128,8 @@ public class CheckinActivity extends ThemedActivity {
         box.addView(name, nlp);
 
         TextView meta = new TextView(this);
-        meta.setText(T.s("已 ") + fmt(g.done) + " / " + fmt(g.total) + " " + g.unit
-                + "  ·  " + PercentText.percent(g.done, g.total));
+        // 百分比不写：上面那个环已经把它画出来了，同一个数说两遍只是噪音。
+        meta.setText(T.s("已 ") + fmt(g.done) + " / " + fmt(g.total) + " " + g.unit);
         meta.setTextColor(text3C);
         meta.setTextSize(12);
         meta.setPadding(0, dp(6), 0, 0);
@@ -1155,14 +1182,9 @@ public class CheckinActivity extends ThemedActivity {
         box.addView(left);
 
         // ---- 卡片里的手势提示（跟着卡一起飞走，比底部那行更容易看见）----
-        cardHint = new TextView(this);
-        cardHint.setText(done ? T.s("已打卡 · 左右推换目标")
-                : g.downTaboo ? T.s("↑ 打卡   ↓ 按禁忌认领") : "");
-        cardHint.setTextColor(done ? text3C : ACCENT);
-        cardHint.setTextSize(13);
-        cardHint.setGravity(Gravity.START);
-        cardHint.setPadding(0, dp(22), 0, 0);
-        box.addView(cardHint);
+        box.addView(cardHintLine(done ? T.s("已打卡 · 左右推换目标")
+                : g.downTaboo ? T.s("↑ 打卡   ↓ 按禁忌认领") : T.s("↑ 打卡"),
+                done ? text3C : ACCENT));
 
         // 长按改数量由 Activity 的 dispatchTouchEvent 处理（自己计时），
         // 这里不能再挂 OnLongClickListener —— 两个计时会打架。
@@ -1188,24 +1210,7 @@ public class CheckinActivity extends ThemedActivity {
         box.setBackground(bgd);
 
         // ---- 顶行 ----
-        LinearLayout top = new LinearLayout(this);
-        top.setOrientation(LinearLayout.HORIZONTAL);
-        top.setGravity(Gravity.CENTER_VERTICAL);
-
-        TextView tag = new TextView(this);
-        tag.setText(T.s("禁忌卡 · 每天一张"));
-        tag.setTextColor(TABOO_TEXT2);
-        tag.setTextSize(11);
-        tag.setLetterSpacing(0.14f);
-        top.addView(tag, new LinearLayout.LayoutParams(0,
-                ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
-
-        TextView idx = new TextView(this);
-        idx.setText((index + 1) + " / " + cards.size());
-        idx.setTextColor(TABOO_TEXT2);
-        idx.setTextSize(11);
-        top.addView(idx);
-        box.addView(top);
+        box.addView(cardHead(T.s("禁忌卡 · 每天一张"), index, TABOO_TEXT2));
 
         // ---- 禁忌名 ----
         TextView nameTv = new TextView(this);
@@ -1273,13 +1278,8 @@ public class CheckinActivity extends ThemedActivity {
         box.addView(sub);
 
         // ---- 手势提示（跟着卡一起动） ----
-        cardHint = new TextView(this);
-        cardHint.setText(claimed ? T.s("已认领 · 左右推换卡") : "");
-        cardHint.setTextColor(claimed ? TABOO_TEXT2 : 0xFFFFFFFF);
-        cardHint.setTextSize(13);
-        cardHint.setGravity(Gravity.START);
-        cardHint.setPadding(0, dp(22), 0, 0);
-        box.addView(cardHint);
+        box.addView(cardHintLine(claimed ? T.s("已认领 · 左右推换卡") : "",
+                claimed ? TABOO_TEXT2 : 0xFFFFFFFF));
 
         return box;
     }
@@ -1424,7 +1424,7 @@ public class CheckinActivity extends ThemedActivity {
         box.setBackground(bgd);
 
         TextView t = new TextView(this);
-        t.setText(T.s("打卡"));
+        t.setText(T.s("还没有卡片"));
         t.setTextColor(textC);
         t.setTextSize(19);
         t.setTypeface(bold());
@@ -1913,7 +1913,7 @@ public class CheckinActivity extends ThemedActivity {
             } else if (downTaboo) {
                 hint(T.s("↑ 打卡   ↓ 按禁忌认领"), ACCENT);
             } else {
-                hint("", ACCENT);
+                hint(T.s("↑ 打卡"), ACCENT);
             }
         } else {
             // 这个方向没有可换的目标（只有一个目标 / 该方向的都打完了）＝ 死路：
@@ -2194,12 +2194,20 @@ public class CheckinActivity extends ThemedActivity {
             empty.setOrientation(LinearLayout.VERTICAL);
             empty.setGravity(Gravity.CENTER);
             empty.setPadding(dp(24),dp(24),dp(24),dp(24));
+            // 完成态必须一眼看出"做完了"：原来这里写的是「打卡」+ 日期，
+            // 和 emptyCard() 的空态长得几乎一样，用户分不清"做完了"和"还没开始"。
+            TextView mark = new TextView(this);
+            mark.setText("✓");
+            mark.setTextSize(30);
+            mark.setTextColor(greenC);
+            mark.setGravity(Gravity.CENTER);
+            empty.addView(mark);
             TextView heading=new TextView(this);
-            heading.setText(T.s("打卡"));heading.setTextSize(24);heading.setTextColor(textC);
+            heading.setText(T.s("今天的卡都处理完了"));heading.setTextSize(24);heading.setTextColor(textC);
             SwissTypography.role(heading,SwissTypography.Role.TITLE);
             empty.addView(heading);
             TextView date=new TextView(this);
-            date.setText(new java.text.SimpleDateFormat("M / d · EEEE",java.util.Locale.getDefault()).format(new java.util.Date()));
+            date.setText(new java.text.SimpleDateFormat(T.s("M月d日 EEEE"),java.util.Locale.getDefault()).format(new java.util.Date()));
             date.setTextSize(13);date.setTextColor(text2C);date.setPadding(0,dp(8),0,dp(24));
             empty.addView(date);
             empty.addView(entry);

@@ -3208,6 +3208,7 @@ yyyy年M月d日	MMM d, yyyy
 下滑：无动作	Swipe down: no action
 松手，按禁忌认领	Release to claim as taboo
 ↑ 打卡   ↓ 按禁忌认领	↑ check in   ↓ taboo claim
+↑ 打卡	↑ check in
 目标下滑：	Goal swipe down: 
 下滑「%s」· %s	Swipe down “%s” · %s
 照片	Photos

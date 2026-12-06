@@ -547,7 +547,7 @@ public final class FloatingNav extends FrameLayout {
             if(StyleMood.glass(style))radius=w/2f;
             else if(StyleMood.spatial(style))radius=ui.dp(6);
             else if(StyleMood.fluid(style))radius=ui.dp(30);
-            else radius=ui.dp(8);
+            else radius=ui.dp(PaperDesign.dockRadius());
             p.setShader(null);p.setStyle(Paint.Style.FILL);
             if(StyleMood.fluid(style)){
                 p.setShader(new LinearGradient(0,0,w,h,
@@ -567,13 +567,17 @@ public final class FloatingNav extends FrameLayout {
                 p.setStrokeWidth(ui.dp(1.2f));p.setColor(0x66FFFFFF);
                 c.drawRoundRect(bounds,radius,radius,p);
             } else {
-                p.setStrokeWidth(ui.dp(StyleMood.glass(style)?1.2f:.75f));
-                p.setColor(StyleMood.glass(style)?ui.line():ui.line());
+                boolean paper=StyleMood.is(style,"paper");
+                // 纸面底栏的描边退到近看才有：它浮在内容之上，边界靠投影和亮度差就够。
+                p.setStrokeWidth(ui.dp(StyleMood.glass(style)?1.2f:paper?.6f:.75f));
+                p.setColor(paper?StyleMood.blend(ui.line(),ui.surface(),.45f):ui.line());
                 c.drawRoundRect(bounds,radius,radius,p);
             }
             if(slotOf(selected)>=0||pressing){
-                p.setStyle(Paint.Style.FILL);p.setColor(ui.palette.selection);
-                float lens=StyleMood.glass(style)?lensRect.height()/2f:ui.dp(StyleMood.spatial(style)?4:StyleMood.fluid(style)?20:10);
+                boolean paper=StyleMood.is(style,"paper");
+                p.setStyle(Paint.Style.FILL);
+                p.setColor(paper?PaperDesign.selection(ui.dark):ui.palette.selection);
+                float lens=StyleMood.glass(style)?lensRect.height()/2f:ui.dp(StyleMood.spatial(style)?4:StyleMood.fluid(style)?20:paper?12:10);
                 c.drawRoundRect(lensRect,lens,lens,p);
                 p.setColor(ui.accent());
                 float x=lensRect.centerX(),y=ui.dp(4);

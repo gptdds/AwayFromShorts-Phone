@@ -31,7 +31,7 @@ final class StyleMood {
             case "liquidglass": return 0xFFE0F0F4;
             case "spatial3d": return 0xFFF8EEDB;
             case "fluidgradient": return 0xFFE60058;
-            default: return dark ? blend(base, 0xFF1A1917, .72f) : 0xFFF7F4EE;
+            default: return PaperDesign.background(dark);
         }
     }
 
@@ -40,7 +40,7 @@ final class StyleMood {
             case "liquidglass": return 0xA8F4FCFF;
             case "spatial3d": return 0xFFFFF4D9;
             case "fluidgradient": return 0xBFAD164B;
-            default: return dark ? 0xFF201F1D : 0xFFFFFDF9;
+            default: return PaperDesign.surface(dark);
         }
     }
 
@@ -51,7 +51,7 @@ final class StyleMood {
             case "liquidglass": return 0x66FFFFFF;
             case "spatial3d": return 0xFFF0DEB9;
             case "fluidgradient": return 0x40FFFFFF;
-            default: return fallback;
+            default: return PaperDesign.surface2(dark);
         }
     }
 
@@ -60,7 +60,7 @@ final class StyleMood {
             case "liquidglass": return 0xE6FFFFFF;
             case "spatial3d": return 0xFFD6B780;
             case "fluidgradient": return 0x80FFFFFF;
-            default: return dark ? blend(base, 0xFF000000, .18f) : 0xFFDED7CB;
+            default: return PaperDesign.line(dark);
         }
     }
 
@@ -69,7 +69,7 @@ final class StyleMood {
             case "liquidglass": return .7f;
             case "spatial3d": return 2f;
             case "fluidgradient": return 1f;
-            default: return Math.min(base, .8f);
+            default: return Math.min(base, PaperDesign.stroke());
         }
     }
 
@@ -78,7 +78,7 @@ final class StyleMood {
             case "liquidglass": return 28f;
             case "spatial3d": return 24f;
             case "fluidgradient": return 34f;
-            default: return 10f;
+            default: return PaperDesign.cardRadius();
         }
     }
 
@@ -92,7 +92,7 @@ final class StyleMood {
             case "liquidglass": return 0xFF15718F;
             case "spatial3d": return 0xFF94651E;
             case "fluidgradient": return 0xFFFFED48;
-            default: return 0xFF1F6FB2;
+            default: return PaperDesign.accent();
         }
     }
 
@@ -101,7 +101,7 @@ final class StyleMood {
             case "liquidglass": return 0xFF234557;
             case "spatial3d": return 0xFF483D2B;
             case "fluidgradient": return 0xFFFFFFFF;
-            default: return dark ? 0xFFF2EFE9 : 0xFF201E1B;
+            default: return PaperDesign.text(dark);
         }
     }
 
@@ -110,7 +110,7 @@ final class StyleMood {
             case "liquidglass": return 0xFF587484;
             case "spatial3d": return 0xFF7A6B54;
             case "fluidgradient": return 0xFFFFE4EC;
-            default: return dark ? 0xFFB8B2A7 : 0xFF5D584F;
+            default: return PaperDesign.text2(dark);
         }
     }
 

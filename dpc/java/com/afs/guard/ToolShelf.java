@@ -84,16 +84,16 @@ final class ToolShelf {
     }
     private void render(){
         grid.removeAllViews();ArrayList<String> shown=new ArrayList<>();for(String id:model.home())if(visible(id))shown.add(id);
-        rows(grid,shown,false);grid.setMinimumHeight(ui.dp(108));grid.setOnDragListener((v,e)->drop(v,e,false,null));
+        rows(grid,shown,false);grid.setOnDragListener((v,e)->drop(v,e,false,null));
     }
     private void rows(LinearLayout parent,List<String> ids,boolean box){
         for(int start=0;start<ids.size();start+=3){
             LinearLayout row=new LinearLayout(activity);row.setOrientation(LinearLayout.HORIZONTAL);
             for(int col=0;col<3;col++){
                 View cell=start+col<ids.size()?tile(ids.get(start+col),box):new View(activity);
-                LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(0,ui.dp(108),1);if(col<2)lp.rightMargin=ui.dp(12);row.addView(cell,lp);
+                LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(0,ui.dp(88),1);if(col<2)lp.rightMargin=ui.dp(10);row.addView(cell,lp);
             }
-            LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,-2);lp.bottomMargin=ui.dp(12);parent.addView(row,lp);
+            LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,-2);lp.bottomMargin=ui.dp(10);parent.addView(row,lp);
         }
     }
     void open(){

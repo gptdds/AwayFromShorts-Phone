@@ -1,6 +1,7 @@
 package com.afs.guard;
 
 import android.graphics.Canvas;
+import android.graphics.Color;
 import android.graphics.ColorFilter;
 import android.graphics.LinearGradient;
 import android.graphics.Paint;
@@ -16,14 +17,71 @@ import android.view.View;
 final class StyleSurface {
     private StyleSurface() { }
 
-    /** 简约不需要装饰：直接铺基色，免得纸面被额外渐变弄脏。 */
+    /**
+     * 页面底纹。
+     *
+     * 纸面风格给一层极轻的纵向明暗：顶部略亮、底部略沉，像一盏灯从上方打在纸上。
+     * 幅度压得很低（亮度差约 2.5%），不仔细看看不出来，但纯色纸面的「死板」会消失。
+     * 其余风格沿用各自的动态材质。
+     */
     static void apply(View view, Ui ui, String styleId) {
         if (view == null) return;
         String id = StyleMood.of(styleId);
-        if (StyleMood.is(id, "paper")) return;
+        if (StyleMood.is(id, "paper")) {
+            if (view.getBackground() instanceof Grain) return;
+            view.setBackground(new Grain(ui.bg(), ui.dark));
+            return;
+        }
         if(view.getBackground() instanceof Wash)return;
         view.setBackground(new Wash(id));
         AmbientTicker.attach(view);
+    }
+
+    /** 纸面的静态底纹：一次绘制、零动画，不占用帧预算。 */
+    private static final class Grain extends Drawable {
+        private final int base;
+        private final boolean dark;
+        private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.DITHER_FLAG);
+        private int alpha = 255;
+        private ColorFilter filter;
+        private Shader shader;
+
+        Grain(int base, boolean dark) { this.base = base; this.dark = dark; }
+
+        @Override protected void onBoundsChange(Rect bounds) {
+            super.onBoundsChange(bounds);
+            if (bounds.isEmpty()) { shader = null; return; }
+            // 浅色纸：顶亮底沉；深色墨：顶沉底亮（保持「光从上方来」的一致直觉）。
+            int top = dark ? shade(base, -.035f) : shade(base, .028f);
+            int bottom = dark ? shade(base, .03f) : shade(base, -.03f);
+            shader = new LinearGradient(0, 0, 0, bounds.height(),
+                    new int[]{top, base, bottom}, new float[]{0f, .45f, 1f}, Shader.TileMode.CLAMP);
+            invalidateSelf();
+        }
+
+        private static int shade(int color, float amount) {
+            int target = amount >= 0 ? Color.WHITE : Color.BLACK;
+            float t = Math.abs(amount);
+            return Color.argb(Color.alpha(color),
+                    Math.round(Color.red(color) * (1 - t) + Color.red(target) * t),
+                    Math.round(Color.green(color) * (1 - t) + Color.green(target) * t),
+                    Math.round(Color.blue(color) * (1 - t) + Color.blue(target) * t));
+        }
+
+        @Override public void draw(Canvas canvas) {
+            Rect bounds = getBounds();
+            if (bounds.isEmpty()) return;
+            if (shader == null) onBoundsChange(bounds);
+            paint.setShader(shader);
+            paint.setAlpha(alpha);
+            paint.setColorFilter(filter);
+            canvas.drawRect(bounds, paint);
+        }
+
+        @Override public void setAlpha(int value) { alpha = Math.max(0, Math.min(255, value)); invalidateSelf(); }
+        @Override public int getAlpha() { return alpha; }
+        @Override public void setColorFilter(ColorFilter value) { filter = value; invalidateSelf(); }
+        @Override public int getOpacity() { return alpha == 255 && filter == null ? PixelFormat.OPAQUE : PixelFormat.TRANSLUCENT; }
     }
 
     private static final class Wash extends Drawable {

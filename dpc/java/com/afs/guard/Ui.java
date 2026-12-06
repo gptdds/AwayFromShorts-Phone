@@ -5,6 +5,7 @@ import android.content.SharedPreferences;
 import android.content.res.Configuration;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
+import android.os.Build;
 import android.util.TypedValue;
 import android.view.Gravity;
 import android.view.View;
@@ -145,6 +146,7 @@ public final class Ui {
     }
 
     public int text3() {
+        if ("paper".equals(mood)) return PaperDesign.text3(dark);
         return StyleMood.blend(palette.text3, text2(), .55f);
     }
 
@@ -154,12 +156,21 @@ public final class Ui {
     }
     public int onAccent(){return "paper".equals(mood)?palette.onAccent:StyleMood.fluid(mood)?0xFF6D4128:0xFFFFFFFF;}
 
+    /** 纸面走自己的暖调语义色，其余风格保留原值。 */
     public int green() {
+        if ("paper".equals(mood)) return PaperDesign.green(dark);
         return dark ? 0xFF3DDC84 : 0xFF12A150;
     }
 
     public int red() {
+        if ("paper".equals(mood)) return PaperDesign.red(dark);
         return dark ? 0xFFFF7B72 : 0xFFD93A3A;
+    }
+
+    /** 提醒/待处理：纸面用暖琥珀，其余风格沿用旧琥珀。 */
+    public int amber() {
+        if ("paper".equals(mood)) return PaperDesign.amber(dark);
+        return AMBER;
     }
 
     /* ==================== 尺寸 ==================== */
@@ -196,6 +207,16 @@ public final class Ui {
         return g;
     }
 
+    /**
+     * 纸面风格的描边色：比 line() 再淡一档。
+     *
+     * 纸面靠亮度差分层，描边只是「确认边界」；用满 line() 的浓度会让整屏都是线框，
+     * 卡片之间的留白就白留了。这里向卡面拉近一半，远看几乎无感、近看仍有边界。
+     */
+    private int paperEdge() {
+        return mix(line(), surface(), dark ? .35f : .5f);
+    }
+
     public GradientDrawable round(int color, float radiusDp, int strokeColor, float strokeDp) {
         GradientDrawable g = round(color, radiusDp);
         if (strokeColor != 0) {
@@ -224,16 +245,27 @@ public final class Ui {
         box.setOrientation(LinearLayout.VERTICAL);
         int edge = amap ? line() : mix(line(), surface(), dark ? .28f : .48f);
         float stroke = StyleMood.stroke(mood, amap ? .5f : .7f);
+        boolean paper = "paper".equals(mood);
         if (StyleMood.flat(mood)) {
             box.setBackground(round(surface(), radiusDp,
                     StyleMood.blend(line(), accent(), dark ? .22f : .16f), Math.max(1f, stroke)));
+        } else if (paper) {
+            // 纸面：描边退到「近看才有」，层级交给亮度差和下面那层暖色投影。
+            box.setBackground(round(surface(), radiusDp, paperEdge(), Math.max(1f, PaperDesign.stroke())));
         } else {
             box.setBackground(round(surface(), radiusDp, edge, stroke));
         }
         int p = dp(padDp);
         box.setPadding(p, p, p, p);
-        box.setElevation(0);
         box.setOutlineProvider(ViewOutlineProvider.BACKGROUND);
+        // 纸面风格原先 elevation 恒为 0，卡片只是「画在纸上的一块颜色」。
+        // 给一层极轻的暖色投影，卡片才真的浮起来；其余风格各有自己的材质，不叠加阴影。
+        box.setElevation(paper ? dp(PaperDesign.cardElevation()) : 0);
+        if (paper && Build.VERSION.SDK_INT >= 28) {
+            int shadow = PaperDesign.shadowColor(dark);
+            box.setOutlineAmbientShadowColor(shadow);
+            box.setOutlineSpotShadowColor(shadow);
+        }
         // 无条件挂载：PressFeedback 在按下时才检查 isClickable()，不可点的卡片自动跳过。
         PressFeedback.card(box);
         return box;
@@ -339,9 +371,15 @@ public final class Ui {
         int tileText = spatial && tileColor != surface() ? 0xFF241044 : text();
         int p = dp(6);
         box.setPadding(p, p, p, p);
-        box.setMinimumHeight(dp(96));
+        boolean paper = "paper".equals(mood);
+        box.setMinimumHeight(dp(paper ? 88 : 96));
         box.setElevation(0);
         box.setOutlineProvider(ViewOutlineProvider.BACKGROUND);
+        // 纸面：格子铺一层 10% 的工具色。辨识度在，但权重压在状态卡之下 ——
+        // 工具是低频入口，不该比"现在冻没冻"更抢眼。
+        if (paper) {
+            box.setBackground(round(mix(circleColor, surface(), .9f), PaperDesign.insetRadius()));
+        }
         if (onClick != null) {
             box.setOnClickListener(onClick);
             TypedValue ripple=new TypedValue();
@@ -357,9 +395,9 @@ public final class Ui {
         if(sculpted)iconWrap.setBackground(new ReferenceMaterial(mood,
                 spatial?(circleColor==TILE_TEAL?0xFFFFDD43:circleColor==TILE_PURPLE?0xFF50DDED:circleColor==TILE_RUST?0xFFFFF3CD:circleColor==TILE_BLUE?0xFFFF9D72:0xFF6BE4BA):StyleMood.fluid(mood)?0xFFFFDFA0:surface(),dp(17),
                 ctx.getResources().getDisplayMetrics().density));
-        iconWrap.addView(new AmapStyle.Icon(ctx,label,text()),
-                new LinearLayout.LayoutParams(dp(sculpted?36:24),dp(sculpted?36:24)));
-        box.addView(iconWrap,new LinearLayout.LayoutParams(dp(sculpted?56:32),dp(sculpted?56:32)));
+        iconWrap.addView(new AmapStyle.Icon(ctx,label,paper?mix(circleColor,text(),.45f):text()),
+                new LinearLayout.LayoutParams(dp(sculpted?36:26),dp(sculpted?36:26)));
+        box.addView(iconWrap,new LinearLayout.LayoutParams(dp(sculpted?56:34),dp(sculpted?56:34)));
 
         TextView t = new TextView(ctx);
         t.setText(label);
@@ -372,7 +410,7 @@ public final class Ui {
         t.setEllipsize(android.text.TextUtils.TruncateAt.END);
         LinearLayout.LayoutParams tlp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        tlp.topMargin = dp(12);
+        tlp.topMargin = dp(paper ? 8 : 12);
         box.addView(t, tlp);
 
         if (hint != null && "paper".equals(mood)) {
@@ -397,10 +435,15 @@ public final class Ui {
         tv.setTextSize(11);
         tv.setTextColor(fg);
         tv.setGravity(Gravity.CENTER);
-        tv.setBackground(round(soft(fg,.94f), 6f));
+        tv.setBackground(round(soft(fg, .94f), chipRadius()));
         tv.setMinHeight(dp(28));
         tv.setPadding(dp(12), dp(5), dp(12), dp(5));
         return tv;
+    }
+
+    /** 纸面胶囊走 8dp 小圆角，其余风格沿用原来的 6dp。 */
+    private float chipRadius() {
+        return "paper".equals(mood) ? PaperDesign.chipRadius() : 6f;
     }
 
     /**
@@ -409,7 +452,7 @@ public final class Ui {
      */
     public TextView chipSolid(String s, int fg, int fill) {
         TextView tv = chip(s, fg, fill);
-        tv.setBackground(round(fill, 6f));
+        tv.setBackground(round(fill, chipRadius()));
         return tv;
     }
 
@@ -433,13 +476,18 @@ public final class Ui {
         LinearLayout box = new LinearLayout(ctx);
         box.setOrientation(LinearLayout.HORIZONTAL);
         box.setGravity(Gravity.CENTER);
-        box.setBackground(round(fill, 16f, mix(line(),fill,.42f), .7f));
+        box.setBackground(round(fill, iconRadius(), mix(line(), fill, .42f), .7f));
         box.setElevation(0);
         box.setOutlineProvider(ViewOutlineProvider.BACKGROUND);
         PressFeedback.icon(box);
         box.addView(new GearIcon(ctx, fg), new LinearLayout.LayoutParams(dp(19), dp(19)));
         box.setContentDescription(T.s("设置"));
         return box;
+    }
+
+    /** 图标按钮圆角：纸面与卡片同心（12dp），其余风格沿用 14dp。 */
+    private float iconRadius() {
+        return "paper".equals(mood) ? PaperDesign.buttonRadius() : 14f;
     }
 
     /** 圆角图标按钮（右上角主题切换那种）。 */
@@ -450,7 +498,7 @@ public final class Ui {
         tv.setTextSize(15);
         tv.setTextColor(fg);
         tv.setGravity(Gravity.CENTER);
-        tv.setBackground(round(fill, 14f, mix(line(),fill,.42f), .7f));
+        tv.setBackground(round(fill, iconRadius(), mix(line(), fill, .42f), .7f));
         tv.setLayoutParams(new LinearLayout.LayoutParams(dp(34), dp(34)));
         PressFeedback.icon(tv);
         return tv;
@@ -459,7 +507,9 @@ public final class Ui {
     /** 水平分隔线：只在同一张卡里拆行时才用，卡片之间留白足够，不用线。 */
     public View divider() {
         View v = new View(ctx);
-        v.setBackgroundColor(line());
+        // 纸面的分隔线用比 line() 更淡的一档：它是「同一张卡里的呼吸」，
+        // 不该抢走卡片与卡片之间那层更重要的边界感。
+        v.setBackgroundColor("paper".equals(mood) ? mix(line(), surface(), .4f) : line());
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, Math.max(1, dp(0.8f)));
         lp.topMargin = dp(10);
