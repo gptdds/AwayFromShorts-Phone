@@ -29,6 +29,20 @@ public final class AiAdjustmentStoreTest {
         clock.set(2026, Calendar.NOVEMBER, 23, 0, 0, 0);
         eq("2026-11-22", AiAdjustmentStore.weekKey(clock), "Monday uses the Sunday week key");
 
+        clock.set(2026, Calendar.DECEMBER, 6, 0, 0, 0);
+        Calendar start = Calendar.getInstance();
+        start.setTimeInMillis(AiAdjustmentStore.weekStartMs(clock));
+        eq(2026, start.get(Calendar.YEAR), "Sunday week start year");
+        eq(Calendar.DECEMBER, start.get(Calendar.MONTH), "Sunday week start month");
+        eq(6, start.get(Calendar.DAY_OF_MONTH), "Sunday is the week start day");
+        eq(0, start.get(Calendar.HOUR_OF_DAY), "week starts at midnight");
+
+        clock.set(2026, Calendar.DECEMBER, 5, 23, 59, 59);
+        start.setTimeInMillis(AiAdjustmentStore.weekStartMs(clock));
+        eq(Calendar.NOVEMBER, start.get(Calendar.MONTH), "Saturday still points at last Sunday");
+        eq(29, start.get(Calendar.DAY_OF_MONTH), "Saturday week start is Sunday 29");
+        eq(0, start.get(Calendar.HOUR_OF_DAY), "Saturday week start is midnight");
+
         System.out.println("AI adjustment week: " + checks + " checks passed");
     }
 }

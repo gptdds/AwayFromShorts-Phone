@@ -160,6 +160,24 @@ final class AiAdjustmentStore {
         return weekKey(clock);
     }
 
+    /** 本周周日 00:00 的时间戳；罚时按这个周界清零。 */
+    static long weekStartMs(Context c, long now) {
+        Calendar clock = GuardClock.now(c);
+        clock.setTimeInMillis(now);
+        return weekStartMs(clock);
+    }
+
+    /** 纯换算（离线可测）：给定时钟上本周周日 00:00。 */
+    static long weekStartMs(Calendar clock) {
+        int offset = clock.get(Calendar.DAY_OF_WEEK) - Calendar.SUNDAY;
+        clock.add(Calendar.DAY_OF_MONTH, -offset);
+        clock.set(Calendar.HOUR_OF_DAY, 0);
+        clock.set(Calendar.MINUTE, 0);
+        clock.set(Calendar.SECOND, 0);
+        clock.set(Calendar.MILLISECOND, 0);
+        return clock.getTimeInMillis();
+    }
+
     /** 周日为一周起点；返回该周周日的 yyyy-MM-dd。 */
     static String weekKey(Calendar clock) {
         Calendar c = (Calendar) clock.clone();

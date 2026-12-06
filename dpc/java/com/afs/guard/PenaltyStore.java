@@ -11,6 +11,8 @@ final class PenaltyStore {
     /** 禁忌卡认领一次的默认延长分钟数：和打卡罚时对齐（30），两边「一次」是同一个量。 */
     static final int DEFAULT_TABOO_MIN=30;
     private static JSONObject read(Context c){try{return new JSONObject(c.getSharedPreferences(StudyGate.TABOO_SP,0).getString(KEY,"{}"));}catch(JSONException e){throw new IllegalStateException(T.s("禁忌罚时无法读取"),e);}}
+    /** 罚时按周清零：记录上一次清到的周日键，避免每个应用每拍都解析一遍 JSON。 */
+    private static final String K_WEEK="penalty_week";
     /**
      * 只读快照：同一个原始串只解析一次。
      *
@@ -30,7 +32,47 @@ final class PenaltyStore {
         }
     }
     private static void save(Context c,JSONObject entries,SharedPreferences.Editor edit){long latest=0;Iterator<String> keys=entries.keys();while(keys.hasNext())latest=Math.max(latest,entries.optJSONObject(keys.next()).optLong("until"));if(!edit.putString(KEY,entries.toString()).putLong("hold_until",latest).putBoolean("penalty_schedule_v1",true).commit())throw new IllegalStateException(T.s("禁忌罚时未能保存"));}
-    private static synchronized void migrate(Context c,long now){SharedPreferences p=c.getSharedPreferences(StudyGate.TABOO_SP,0);if(p.getBoolean("penalty_schedule_v1",false))return;long old=p.getLong("hold_until",0);JSONObject entries=new JSONObject();if(old>now)append(c,entries,old-now,now,SRC_TABOO);save(c,entries,p.edit().putLong("legacy_hold_until",old));}
+    private static synchronized void migrate(Context c,long now){
+        SharedPreferences p=c.getSharedPreferences(StudyGate.TABOO_SP,0);
+        if(!p.getBoolean("penalty_schedule_v1",false)){
+            long old=p.getLong("hold_until",0);
+            JSONObject entries=new JSONObject();
+            if(old>now)append(c,entries,old-now,now,SRC_TABOO);
+            save(c,entries,p.edit().putLong("legacy_hold_until",old));
+        }
+        resetWeek(c,p,now);
+    }
+
+    /**
+     * 周日 00:00 清零：整张禁忌/打卡罚时表一起清空。
+     *
+     * <p>不能按条目的 from 判断：禁忌罚时的 from 是「冻结释放后开始接续」的时刻，
+     * 周六晚上认领的罚时可能排到周日早上才开始，仍属于上一周，必须一起清掉。</p>
+     *
+     * <p>1.92.77 的旧版按 from 过滤，已经把 penalty_week 写成当天；本版首次运行
+     * 如果还在周日开始的 24 小时内，补一次强制清空，修掉那批跨周罚时。</p>
+     */
+    private static final String K_WEEK_CLEAR_FIX="penalty_week_clear_fix";
+
+    /** 纯判定（离线可测）：这次读取要不要按周清零。 */
+    static boolean weekShouldClear(String savedWeek,String currentWeek,boolean firstRun,
+                                   long now,long weekStart){
+        if(!currentWeek.equals(savedWeek))return true;
+        return firstRun&&now>=weekStart&&now-weekStart<24L*3600_000L;
+    }
+
+    private static void resetWeek(Context c,SharedPreferences p,long now){
+        String week=AiAdjustmentStore.weekKey(c,now);
+        String saved=p.getString(K_WEEK,"");
+        boolean firstRun=!p.getBoolean(K_WEEK_CLEAR_FIX,false);
+        long weekStart=AiAdjustmentStore.weekStartMs(c,now);
+        if(!weekShouldClear(saved,week,firstRun,now,weekStart)){
+            if(firstRun)p.edit().putBoolean(K_WEEK_CLEAR_FIX,true).apply();
+            return;
+        }
+        p.edit().putString(KEY,"{}").putLong("hold_until",0)
+                .putString(K_WEEK,week).putBoolean(K_WEEK_CLEAR_FIX,true).commit();
+    }
     private static void append(Context c,JSONObject entries,long amount,long now,int src){for(Map.Entry<String,Rule> rule:RuleStore.all(c).entrySet()){appendRule(entries,rule.getKey(),rule.getValue(),amount,now,src);}}
     /**
      * 给单个应用挂一笔延长。
