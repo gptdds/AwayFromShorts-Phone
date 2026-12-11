@@ -361,7 +361,7 @@ public class FreezeBoardActivity extends ThemedActivity {
         if (FreezeWeekdayPolicy.pausesSchedule(this, GuardClock.now(this))) {
             slotSummary = T.f("今日按星期暂停 · %d 个时段 · %d 个应用", slots.size(), slotApps);
         }
-        card.addView(overviewRow("❄", look.accent(), T.s("冻结时段"),
+        card.addView(overviewRow("snow", look.accent(), T.s("冻结时段"),
                 slotSummary,
                 T.s("时间格、要冻结的应用与每日节奏"), v -> { detailMode = 1; rebuild(); }));
         View split2 = new View(this);
@@ -370,7 +370,7 @@ public class FreezeBoardActivity extends ThemedActivity {
         splitLp2.leftMargin = dp(58); splitLp2.rightMargin = dp(12);
         splitLp2.height=dp(18);split2.setBackgroundColor(android.graphics.Color.TRANSPARENT);
         card.addView(split2, splitLp2);
-        card.addView(overviewRow("▤", look.green(), T.s("时间限额"),
+        card.addView(overviewRow("hourglass", look.green(), T.s("时间限额"),
                 T.f("%d 个额度 · %d 个应用", groups, quotaApps),
                 T.s("每个额度的分钟数、用量与重置时刻"), v -> { detailMode = 2; rebuild(); }));
         View split3 = new View(this);
@@ -379,7 +379,7 @@ public class FreezeBoardActivity extends ThemedActivity {
         splitLp3.leftMargin = dp(58); splitLp3.rightMargin = dp(12);
         splitLp3.height=dp(18);split3.setBackgroundColor(android.graphics.Color.TRANSPARENT);
         card.addView(split3, splitLp3);
-        card.addView(overviewRow("✦", look.green(), T.s("临时赦免"),
+        card.addView(overviewRow("unlock", look.green(), T.s("临时赦免"),
                 TemporaryPardon.summary(this),
                 TemporaryPardon.editHint(this),
                 v -> pardonEditor()));
@@ -596,7 +596,7 @@ public class FreezeBoardActivity extends ThemedActivity {
         row.setPadding(dp(20), dp(22), dp(18), dp(22));row.setMinimumHeight(dp(192));
         row.setBackground(new android.graphics.drawable.RippleDrawable(
                 android.content.res.ColorStateList.valueOf((look.accent() & 0x00ffffff) | 0x22000000),
-                new ReferenceMaterial(look.style(),StyleMood.spatial(look.style())?("❄".equals(glyph)?0xFFFFDC43:0xFFFFF3CE):look.surface(),dp(StyleMood.cardRadius(look.style(),28)),getResources().getDisplayMetrics().density),look.round(0xffffffff,28)));
+                new ReferenceMaterial(look.style(),StyleMood.spatial(look.style())?("snow".equals(glyph)?0xFFFFDC43:0xFFFFF3CE):look.surface(),dp(StyleMood.cardRadius(look.style(),28)),getResources().getDisplayMetrics().density),look.round(0xffffffff,28)));
         LinearLayout labels = new LinearLayout(this);
         labels.setOrientation(LinearLayout.VERTICAL);
         labels.addView(text(title, 23, look.text()));
@@ -606,8 +606,11 @@ public class FreezeBoardActivity extends ThemedActivity {
         android.widget.FrameLayout.LayoutParams lp = new android.widget.FrameLayout.LayoutParams(-1,-2,Gravity.BOTTOM|Gravity.LEFT);
         lp.rightMargin=dp(30);
         row.addView(labels, lp);
-        FreezeArtwork featureIcon=new FreezeArtwork(this,!"❄".equals(glyph));
-        row.addView(featureIcon,new android.widget.FrameLayout.LayoutParams(dp(115),dp(124),Gravity.TOP|Gravity.RIGHT));
+        // 入口图标：跟全站其它线性图标同一套 1.6dp 线重，徽章底色用入口色淡染。
+        LineIcon featureIcon=new LineIcon(this,glyph,color);
+        featureIcon.setPadding(dp(11),dp(11),dp(11),dp(11));
+        featureIcon.setBackground(look.round((color & 0x00ffffff) | 0x18000000, 16f));
+        row.addView(featureIcon,new android.widget.FrameLayout.LayoutParams(dp(46),dp(46),Gravity.TOP|Gravity.RIGHT));
         LineIcon chevron = new LineIcon(this, "›", look.text3());
         chevron.setPadding(dp(6), dp(2), dp(6), dp(2));
         row.addView(chevron, new android.widget.FrameLayout.LayoutParams(dp(18),dp(18),Gravity.BOTTOM|Gravity.RIGHT));

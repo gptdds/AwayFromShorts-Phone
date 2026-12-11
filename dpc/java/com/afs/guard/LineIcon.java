@@ -50,6 +50,7 @@ final class LineIcon extends View {
             case "!": case "◷": case "◔": case "◇": case "▤": case "↗": case "■":
             case "◎": case "▦": case "◌": case "✓": case "✕": case "＋": case "−":
             case "›": case "‹": case "●": case "🔊":
+            case "snow": case "hourglass": case "unlock":
                 return true;
             default:
                 return false;
@@ -195,6 +196,34 @@ final class LineIcon extends View {
                 break;
             case "‹":
                 path.moveTo(14.5f, 6.5f); path.lineTo(9, 12); path.lineTo(14.5f, 17.5f);
+                c.drawPath(path, paint);
+                break;
+            // 冻结面板总览的三枚入口图标：雪花 / 沙漏 / 开锁，统一 1.6dp 线重。
+            case "snow":
+                for (int i = 0; i < 3; i++) {
+                    int save = c.save();
+                    c.rotate(i * 60, 12, 12);
+                    path.reset();
+                    path.moveTo(12, 3.6f); path.lineTo(12, 20.4f);
+                    path.moveTo(9.5f, 5.8f); path.lineTo(12, 8.1f); path.lineTo(14.5f, 5.8f);
+                    path.moveTo(9.5f, 18.2f); path.lineTo(12, 15.9f); path.lineTo(14.5f, 18.2f);
+                    c.drawPath(path, paint);
+                    c.restoreToCount(save);
+                }
+                path.reset();
+                break;
+            case "hourglass":
+                path.moveTo(6.6f, 4); path.lineTo(17.4f, 4);
+                path.moveTo(6.6f, 20); path.lineTo(17.4f, 20);
+                path.moveTo(7.6f, 4); path.lineTo(12, 12); path.lineTo(16.4f, 4);
+                path.moveTo(7.6f, 20); path.lineTo(12, 12); path.lineTo(16.4f, 20);
+                c.drawPath(path, paint);
+                break;
+            case "unlock":
+                rect.set(5.6f, 11, 18.4f, 20); c.drawRoundRect(rect, 2.4f, 2.4f, paint);
+                rect.set(8.6f, 4.4f, 17.4f, 13.4f); c.drawArc(rect, 180, 180, false, paint);
+                path.moveTo(8.6f, 11); path.lineTo(8.6f, 8.9f);
+                path.moveTo(12, 14.2f); path.lineTo(12, 16.9f);
                 c.drawPath(path, paint);
                 break;
             default:

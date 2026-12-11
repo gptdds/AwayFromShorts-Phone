@@ -233,15 +233,25 @@ public final class FloatingNav extends FrameLayout {
         }finally{canvas.restoreToCount(save);}
     }
     private void layoutDock() {
-        float span=getWidth()-ui.dp(shadowRoomDp()*2+8);
-        if(span<=0||order.length==0)return;
-        float even=span/order.length;
-        lensWidth=appearance.floating?Math.min(span,Math.max(ui.dp(84),even+ui.dp(8))):even;
-        pitch=!appearance.floating||even+ui.dp(8)>=ui.dp(84)||order.length==1?even:(span-lensWidth)/(order.length-1);
-        float inset=(lensWidth-pitch)/2;
-        firstCenter=ui.dp(4)+inset+pitch/2;
-        int pad=Math.round(ui.dp(4)+inset);
-        tabs.setPadding(pad,ui.dp(4),pad,ui.dp(4));
+        float width=panel.getWidth()>0?panel.getWidth():getWidth();
+        if(width<=0||order.length==0)return;
+        float base=ui.dp(4);
+        float content=width-base*2;
+        if(content<=0)return;
+        float even=content/order.length;
+        lensWidth=appearance.floating?Math.min(content,Math.max(ui.dp(84),even+ui.dp(8))):even;
+        // 胶囊比格子宽多少，就给两侧各补一半；补完之后的格子宽度才是真正的 pitch。
+        // 以前 pitch 用 span（W-8dp）算、padding 却按 dp(4)+inset 给，两套数对不上，
+        // 胶囊中心会比格子中心往右漂 (i+0.5)*8dp/n，最右一格能差出 7dp。
+        float pad=base;
+        if(appearance.floating&&order.length>1){
+            float spaced=(content-lensWidth)/(order.length-1);
+            pad=base+Math.max(0,(lensWidth-Math.min(even,spaced))/2);
+        }
+        int padPx=Math.round(pad);
+        pitch=(width-padPx*2f)/order.length;
+        firstCenter=padPx+pitch/2;
+        tabs.setPadding(padPx,ui.dp(4),padPx,ui.dp(4));
         if(!seeded){position.snap(Math.max(0,slotOf(selected)));seeded=true;}
         updateGeometry();post(this::playTransition);
     }
