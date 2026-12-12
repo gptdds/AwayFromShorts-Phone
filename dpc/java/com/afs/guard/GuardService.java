@@ -75,7 +75,7 @@ public class GuardService extends Service {
      */
     private final Runnable lanTick=new Runnable(){public void run(){
         if(stopped)return;
-        if(LanQuota.active(GuardService.this)){
+        if(LanQuota.active(GuardService.this)||LanQuota.pardonActive(GuardService.this)){
             quotaWorker.execute(()->{
                 try{
                     DailyQuotaData d=DailyQuotaStore.snapshot(GuardService.this);
@@ -96,7 +96,6 @@ public class GuardService extends Service {
                         if(apps.length()>0)report.put("apps",apps);
                         reports.put(report);
                     }
-                    if(reports.length()==0)return;
                     LanQuota.pollAsync(GuardService.this,reports,()->{
                         StringBuilder signature=new StringBuilder();
                         for(int i=0;i<bindings.length();i++){

@@ -47,6 +47,14 @@ public class KeywordGuardService extends AccessibilityService {
     private long lastBlockAt;
     private long lastDiagAt;
     private String lastBlockPkg = "";
+    private long lastUninstallAt;
+    private String lastUninstallPkg = "";
+    private long lastLauncherLogAt;
+    private long lastPopupCheckAt;
+    private long lastPopupLogAt;
+    private long uninstallOpeningUntil;
+    private String lastLongClickPkg = "";
+    private long lastLongClickAt;
 
     /** 每个应用连续读到「零个字」的次数，到 3 次就记为「这个应用不给文字」。 */
     private final java.util.HashMap<String, Integer> emptyScans = new java.util.HashMap<String, Integer>();
@@ -64,6 +72,33 @@ public class KeywordGuardService extends AccessibilityService {
             if (!MasterSwitch.enabled(this)) return;
             if (event == null) return;
             int type = event.getEventType();
+            if (type == AccessibilityEvent.TYPE_VIEW_LONG_CLICKED) {
+                CharSequence source = event.getPackageName();
+                String fromPkg = source == null ? "" : source.toString();
+                boolean launcher = fromPkg.toLowerCase(java.util.Locale.ROOT).contains("launcher");
+                AccessibilityNodeInfo sourceNode = event.getSource();
+                String sourceLabel = nodeLabel(sourceNode, 0);
+                if (sourceLabel.isEmpty()) sourceLabel = eventText(event);
+                if (sourceLabel.isEmpty()) sourceLabel = selectedLauncherLabel();
+                lastLongClickPkg = launcher ? focusedManagedPackage() : "";
+                lastLongClickAt = System.currentTimeMillis();
+                if (sourceNode != null) {
+                    android.graphics.Rect bounds = new android.graphics.Rect();
+                    sourceNode.getBoundsInScreen(bounds);
+                    Log.i(Guard.TAG, "a11y long-click from=" + source + " label=" + sourceLabel
+                            + " class=" + sourceNode.getClassName()
+                            + " children=" + sourceNode.getChildCount()
+                            + " bounds=" + bounds
+                            + " focusedPkg=" + lastLongClickPkg);
+                    sourceNode.recycle();
+                } else {
+                    Log.i(Guard.TAG, "a11y long-click from=" + source + " label=" + sourceLabel
+                            + " focusedPkg=" + lastLongClickPkg);
+                }
+                if (launcher) logLongClickContext(event);
+                maybeDesktopUninstall(event);
+                return;
+            }
             if (type != AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED
                     && type != AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED
                     && type != AccessibilityEvent.TYPE_VIEW_SCROLLED) {
@@ -72,6 +107,15 @@ public class KeywordGuardService extends AccessibilityService {
             CharSequence name = event.getPackageName();
             String pkg = name == null ? "" : name.toString();
             if (pkg.isEmpty() || pkg.equals(getPackageName())) return;
+            if (pkg.toLowerCase(java.util.Locale.ROOT).contains("launcher")) {
+                long now = System.currentTimeMillis();
+                if (now - lastLauncherLogAt >= 500L) {
+                    lastLauncherLogAt = now;
+                    Log.i(Guard.TAG, "a11y launcher event type=" + type
+                            + " changes=" + event.getContentChangeTypes());
+                }
+                maybeFrozenPopupUninstall(now, event.getWindowId());
+            }
 
             // 两套规则在同一个服务里跑：页面拦截按"应用+凭据"精确命中，关键词按词兜底。
             // 先按包名筛，别的应用连规则都不用比。
@@ -123,6 +167,558 @@ public class KeywordGuardService extends AccessibilityService {
             // 无障碍回调里抛异常会被系统直接解绑服务，任何情况都必须吞掉
             Log.w(Guard.TAG, "keyword scan failed: " + error.getClass().getSimpleName());
         }
+    }
+
+    /**
+     * 桌面图标长按：ColorOS 对已挂起应用会隐藏自己的卸载项。读图标名称映射到唯一
+     * 受管包，再只解挂这个包并打开系统卸载页；取消后 Guard.applyAsync 会重新冻结。
+     */
+    private void maybeDesktopUninstall(AccessibilityEvent event) {
+        CharSequence source = event.getPackageName();
+        String from = source == null ? "" : source.toString();
+        if (!from.toLowerCase(java.util.Locale.ROOT).contains("launcher")) return;
+
+        AccessibilityNodeInfo node = event.getSource();
+        String label = nodeLabel(node, 0);
+        if (node != null) node.recycle();
+        if (label.isEmpty()) return;
+        String pkg = Guard.managedPackageForLabel(this, label);
+        if (pkg == null) return;
+        openDesktopUninstall(pkg);
+    }
+
+    private String nodeLabel(AccessibilityNodeInfo node, int depth) {
+        if (node == null || depth > 4) return "";
+        CharSequence text = node.getText();
+        if (text != null && text.toString().trim().length() > 0) return text.toString().trim();
+        CharSequence desc = node.getContentDescription();
+        if (desc != null && desc.toString().trim().length() > 0) return desc.toString().trim();
+        int children = Math.min(node.getChildCount(), 8);
+        for (int i = 0; i < children; i++) {
+            AccessibilityNodeInfo child = null;
+            try {
+                child = node.getChild(i);
+            } catch (Throwable ignored) {
+            }
+            String found = nodeLabel(child, depth + 1);
+            if (child != null) child.recycle();
+            if (!found.isEmpty()) return found;
+        }
+        AccessibilityNodeInfo parent = node.getParent();
+        String found = nodeLabel(parent, depth + 1);
+        if (parent != null) parent.recycle();
+        return found;
+    }
+
+    private String eventText(AccessibilityEvent event) {
+        if (event == null) return "";
+        List<CharSequence> texts = event.getText();
+        if (texts == null) return "";
+        for (CharSequence text : texts) {
+            if (text != null && text.toString().trim().length() > 0) return text.toString().trim();
+        }
+        return "";
+    }
+
+    /** ColorOS 的长按事件不带 source；此时取当前桌面里 selected / focused 的图标名。 */
+    private String selectedLauncherLabel() {
+        AccessibilityNodeInfo root = getRootInActiveWindow();
+        if (root == null) return "";
+        CharSequence pkg = root.getPackageName();
+        if (pkg == null || !pkg.toString().toLowerCase(java.util.Locale.ROOT).contains("launcher")) {
+            root.recycle();
+            return "";
+        }
+        String label = selectedLabel(root, 0, new int[] { 0 });
+        root.recycle();
+        return label;
+    }
+
+    /**
+     * 挂起应用的桌面菜单没有“卸载”，只剩“应用锁”等残项。这里从弹窗位置反推
+     * 后台桌面中它正下方的图标；只有该图标属于唯一受管包时才接系统卸载页。
+     */
+    private void maybeFrozenPopupUninstall(long now, int eventWindowId) {
+        if (now < uninstallOpeningUntil) return;
+        if (now - lastPopupCheckAt < 180L) return;
+        lastPopupCheckAt = now;
+
+        List<android.view.accessibility.AccessibilityWindowInfo> windows = null;
+        try {
+            windows = getWindows();
+        } catch (Throwable ignored) {
+        }
+        if (windows == null || windows.isEmpty()) return;
+
+        android.view.accessibility.AccessibilityWindowInfo popupWindow = null;
+        AccessibilityNodeInfo popupRoot = null;
+        android.graphics.Rect popupBounds = new android.graphics.Rect();
+        boolean menu = false;
+        boolean uninstall = false;
+
+        for (android.view.accessibility.AccessibilityWindowInfo window : windows) {
+            AccessibilityNodeInfo root = null;
+            try {
+                root = window.getRoot();
+            } catch (Throwable ignored) {
+            }
+            if (root == null) {
+                if (window != null) window.recycle();
+                continue;
+            }
+            CharSequence rootPkg = root.getPackageName();
+            String rootPkgName = rootPkg == null
+                    ? "" : rootPkg.toString().toLowerCase(java.util.Locale.ROOT);
+            if (!rootPkgName.contains("launcher")) {
+                root.recycle();
+                if (window != null) window.recycle();
+                continue;
+            }
+            boolean hasMenuText = containsAnyText(root, 0, new int[] { 0 },
+                    "应用锁", "卸载", "应用信息", "更多功能");
+            if (!hasMenuText) {
+                root.recycle();
+                if (window != null) window.recycle();
+                continue;
+            }
+
+            android.graphics.Rect bounds = new android.graphics.Rect();
+            AccessibilityNodeInfo wrapper = findByViewId(root,
+                    "com.android.launcher:id/coui_popup_wrapper", 0, new int[] { 0 });
+            if (wrapper != null) {
+                wrapper.getBoundsInScreen(bounds);
+                wrapper.recycle();
+            }
+            android.graphics.Rect textBounds = new android.graphics.Rect();
+            collectMenuBounds(root, textBounds, 0, new int[] { 0 });
+            if (!textBounds.isEmpty()) {
+                int pad = (int) (24 * getResources().getDisplayMetrics().density);
+                textBounds.inset(-pad, -pad);
+                if (bounds.isEmpty()) bounds.set(textBounds);
+                else bounds.union(textBounds);
+            }
+            if (bounds.isEmpty()) root.getBoundsInScreen(bounds);
+
+            popupWindow = window;
+            popupRoot = root;
+            popupBounds.set(bounds);
+            menu = true;
+            uninstall = containsAnyText(root, 0, new int[] { 0 }, "卸载");
+            break;
+        }
+
+        if (!menu || uninstall || popupRoot == null) {
+            if (popupRoot != null) popupRoot.recycle();
+            if (popupWindow != null) popupWindow.recycle();
+            return;
+        }
+
+        java.util.Map<String, String> labels = managedLabels();
+        int[] best = new int[] { Integer.MAX_VALUE };
+        String[] found = new String[] { null };
+        java.util.List<String> nearby = new java.util.ArrayList<String>();
+        scoreIcon(popupRoot, popupBounds, labels, best, found, nearby, 0, new int[] { 0 });
+
+        List<android.view.accessibility.AccessibilityWindowInfo> scanWindows = null;
+        try {
+            scanWindows = getWindows();
+        } catch (Throwable ignored) {
+        }
+        if (scanWindows != null) {
+            for (android.view.accessibility.AccessibilityWindowInfo window : scanWindows) {
+                if (window == null) continue;
+                if (popupWindow != null && window.getId() == popupWindow.getId()) {
+                    window.recycle();
+                    continue;
+                }
+                AccessibilityNodeInfo root = null;
+                try {
+                    root = window.getRoot();
+                } catch (Throwable ignored) {
+                }
+                if (root != null) {
+                    CharSequence pkg = root.getPackageName();
+                    if (pkg != null && pkg.toString().equals("com.android.launcher")) {
+                        scoreIcon(root, popupBounds, labels, best, found, nearby, 0, new int[] { 0 });
+                    }
+                    root.recycle();
+                }
+                window.recycle();
+            }
+        }
+
+        String bestPkg = found[0];
+        if (bestPkg == null && !lastLongClickPkg.isEmpty()
+                && now - lastLongClickAt <= 4000L
+                && labels.containsValue(lastLongClickPkg)) {
+            bestPkg = lastLongClickPkg;
+            best[0] = 9999;
+            Log.i(Guard.TAG, "desktop popup uses long-click focus pkg=" + lastLongClickPkg);
+        }
+        logPopupDiagnostics(now, eventWindowId, popupWindow, popupBounds,
+                bestPkg, best[0], nearby);
+
+        popupRoot.recycle();
+        if (popupWindow != null) popupWindow.recycle();
+        if (bestPkg == null) return;
+
+        Log.i(Guard.TAG, "desktop popup uninstall target=" + bestPkg + " score=" + best[0]);
+        uninstallOpeningUntil = now + 3000L;
+        openDesktopUninstall(bestPkg);
+    }
+
+    private void openDesktopUninstall(String pkg) {
+        if (pkg == null || pkg.isEmpty()) return;
+        long now = System.currentTimeMillis();
+        if (pkg.equals(lastUninstallPkg) && now - lastUninstallAt < 2500L) return;
+        lastUninstallPkg = pkg;
+        lastUninstallAt = now;
+        Intent intent = new Intent(this, DesktopUninstallActivity.class)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK
+                        | Intent.FLAG_ACTIVITY_CLEAR_TOP
+                        | Intent.FLAG_ACTIVITY_SINGLE_TOP)
+                .putExtra(DesktopUninstallActivity.EXTRA_PACKAGE, pkg);
+        try {
+            startActivity(intent);
+        } catch (Throwable error) {
+            Log.w(Guard.TAG, "desktop uninstall launch failed: " + error.getClass().getSimpleName());
+        }
+    }
+
+    private java.util.Map<String, String> managedLabels() {
+        java.util.HashMap<String, String> unique = new java.util.HashMap<String, String>();
+        java.util.HashSet<String> duplicate = new java.util.HashSet<String>();
+        for (String pkg : Guard.enforcedRules(this).keySet()) {
+            if (pkg.equals(getPackageName())) continue;
+            String label = Guard.labelOf(getPackageManager(), pkg).trim();
+            if (label.isEmpty()) continue;
+            String old = unique.put(label, pkg);
+            if (old != null && !old.equals(pkg)) duplicate.add(label);
+        }
+        for (String label : duplicate) unique.remove(label);
+        return unique;
+    }
+
+    private void scoreIcon(AccessibilityNodeInfo node, android.graphics.Rect popup,
+                           java.util.Map<String, String> labels, int[] bestScore,
+                           String[] bestPkg, java.util.List<String> nearby,
+                           int depth, int[] visited) {
+        if (node == null || depth > 14 || visited[0] > 900) return;
+        visited[0]++;
+        String label = ownLabel(node);
+        if (!label.isEmpty()) {
+            android.graphics.Rect icon = new android.graphics.Rect();
+            node.getBoundsInScreen(icon);
+            if (!icon.isEmpty()) {
+                int popupCx = popup.centerX();
+                int iconCx = icon.centerX();
+                int gap;
+                if (icon.top >= popup.bottom) gap = icon.top - popup.bottom;
+                else if (icon.bottom <= popup.top) gap = popup.top - icon.bottom;
+                else gap = 0;
+                int dx = Math.abs(iconCx - popupCx);
+                String pkg = labels.get(label);
+                if (pkg != null && dx <= 260 && gap <= 320) {
+                    int score = gap + dx * 2;
+                    if (score < bestScore[0]) {
+                        bestScore[0] = score;
+                        bestPkg[0] = pkg;
+                    }
+                }
+                if (nearby.size() < 10 && label.length() <= 24
+                        && dx <= 320 && gap <= 400) {
+                    nearby.add(label + "@" + icon.centerX() + "," + icon.centerY()
+                            + " gap=" + gap + " dx=" + dx);
+                }
+            }
+        }
+        int count = Math.min(node.getChildCount(), 24);
+        for (int i = 0; i < count; i++) {
+            AccessibilityNodeInfo child = null;
+            try {
+                child = node.getChild(i);
+            } catch (Throwable ignored) {
+            }
+            scoreIcon(child, popup, labels, bestScore, bestPkg, nearby, depth + 1, visited);
+            if (child != null) child.recycle();
+        }
+    }
+
+    private String ownLabel(AccessibilityNodeInfo node) {
+        if (node == null) return "";
+        CharSequence text = node.getText();
+        if (text != null && text.toString().trim().length() > 0) {
+            return text.toString().trim();
+        }
+        CharSequence desc = node.getContentDescription();
+        return desc == null ? "" : desc.toString().trim();
+    }
+
+    private void collectMenuBounds(AccessibilityNodeInfo node, android.graphics.Rect out,
+                                   int depth, int[] visited) {
+        if (node == null || depth > 12 || visited[0] > 700) return;
+        visited[0]++;
+        String label = ownLabel(node);
+        if (label.length() > 0 && (label.contains("应用锁") || label.contains("卸载")
+                || label.contains("应用信息") || label.contains("更多功能"))) {
+            android.graphics.Rect bounds = new android.graphics.Rect();
+            node.getBoundsInScreen(bounds);
+            if (!bounds.isEmpty()) {
+                if (out.isEmpty()) out.set(bounds);
+                else out.union(bounds);
+            }
+        }
+        int count = Math.min(node.getChildCount(), 20);
+        for (int i = 0; i < count; i++) {
+            AccessibilityNodeInfo child = null;
+            try {
+                child = node.getChild(i);
+            } catch (Throwable ignored) {
+            }
+            collectMenuBounds(child, out, depth + 1, visited);
+            if (child != null) child.recycle();
+        }
+    }
+
+    private void logPopupDiagnostics(long now, int eventWindowId,
+                                     android.view.accessibility.AccessibilityWindowInfo popupWindow,
+                                     android.graphics.Rect popupBounds, String bestPkg,
+                                     int bestScore, java.util.List<String> nearby) {
+        if (now - lastPopupLogAt < 1200L) return;
+        lastPopupLogAt = now;
+        StringBuilder line = new StringBuilder("desktop popup win=")
+                .append(popupWindow == null ? "-" : popupWindow.getId())
+                .append(" event=").append(eventWindowId)
+                .append(" bounds=").append(popupBounds)
+                .append(" target=").append(bestPkg == null ? "-" : bestPkg)
+                .append(" score=").append(bestScore)
+                .append(" near=").append(nearby);
+        List<android.view.accessibility.AccessibilityWindowInfo> windows = null;
+        try {
+            windows = getWindows();
+        } catch (Throwable ignored) {
+        }
+        line.append(" wins=").append(windows == null ? 0 : windows.size());
+        if (windows != null) {
+            for (int i = 0; i < windows.size() && i < 6; i++) {
+                android.view.accessibility.AccessibilityWindowInfo window = windows.get(i);
+                if (window == null) continue;
+                android.graphics.Rect bounds = new android.graphics.Rect();
+                window.getBoundsInScreen(bounds);
+                AccessibilityNodeInfo root = null;
+                try {
+                    root = window.getRoot();
+                } catch (Throwable ignored) {
+                }
+                line.append(" [").append(window.getId())
+                        .append(" t=").append(window.getType())
+                        .append(" p=").append(root == null ? "-" : clip(root.getPackageName()))
+                        .append(" c=").append(root == null ? "-" : clip(root.getClassName()))
+                        .append(" b=").append(bounds)
+                        .append(" tx=").append(nodeTextSample(root))
+                        .append(']');
+                if (root != null) root.recycle();
+                window.recycle();
+            }
+        }
+        Log.i(Guard.TAG, line.toString());
+    }
+
+    private String nodeTextSample(AccessibilityNodeInfo root) {
+        if (root == null) return "-";
+        StringBuilder out = new StringBuilder();
+        collectTextSample(root, out, 0, new int[] { 0 });
+        return out.length() == 0 ? "-" : out.toString();
+    }
+
+    private void collectTextSample(AccessibilityNodeInfo node, StringBuilder out,
+                                   int depth, int[] visited) {
+        if (node == null || depth > 10 || visited[0] > 260 || out.length() > 180) return;
+        visited[0]++;
+        String label = ownLabel(node);
+        if (label.length() > 0 && out.indexOf(label) < 0) {
+            if (out.length() > 0) out.append('|');
+            out.append(label.length() > 24 ? label.substring(0, 24) : label);
+        }
+        int count = Math.min(node.getChildCount(), 20);
+        for (int i = 0; i < count; i++) {
+            AccessibilityNodeInfo child = null;
+            try {
+                child = node.getChild(i);
+            } catch (Throwable ignored) {
+            }
+            collectTextSample(child, out, depth + 1, visited);
+            if (child != null) child.recycle();
+        }
+    }
+
+    private void logLongClickContext(AccessibilityEvent event) {
+        try {
+            StringBuilder line = new StringBuilder("a11y long-click ctx win=")
+                    .append(event.getWindowId());
+            AccessibilityNodeInfo active = getRootInActiveWindow();
+            if (active != null) {
+                line.append(" active=").append(clip(active.getPackageName()))
+                        .append('/').append(clip(active.getClassName()));
+                active.recycle();
+            }
+            List<android.view.accessibility.AccessibilityWindowInfo> windows = null;
+            try {
+                windows = getWindows();
+            } catch (Throwable ignored) {
+            }
+            line.append(" wins=").append(windows == null ? 0 : windows.size());
+            if (windows != null) {
+                for (int i = 0; i < windows.size() && i < 6; i++) {
+                    android.view.accessibility.AccessibilityWindowInfo window = windows.get(i);
+                    if (window == null) continue;
+                    android.graphics.Rect bounds = new android.graphics.Rect();
+                    window.getBoundsInScreen(bounds);
+                    AccessibilityNodeInfo root = null;
+                    try {
+                        root = window.getRoot();
+                    } catch (Throwable ignored) {
+                    }
+                    line.append(" [").append(window.getId())
+                            .append(" t=").append(window.getType())
+                            .append(" p=").append(root == null ? "-" : clip(root.getPackageName()))
+                            .append(" b=").append(bounds)
+                            .append(']');
+                    if (root != null) root.recycle();
+                    window.recycle();
+                }
+            }
+            Log.i(Guard.TAG, line.toString());
+        } catch (Throwable ignored) {
+        }
+    }
+
+    /**
+     * 长按瞬间记录桌面里 selected/focused 的图标。ColorOS 不给 source 时，
+     * 这个包名只在随后出现「应用锁」弹窗时才作为兜底，避免把普通长按当卸载。
+     */
+    private String focusedManagedPackage() {
+        java.util.Map<String, String> labels = managedLabels();
+        java.util.HashSet<String> found = new java.util.HashSet<String>();
+        AccessibilityNodeInfo active = getRootInActiveWindow();
+        if (active != null) {
+            collectFocusedPackages(active, labels, found, 0, new int[] { 0 });
+            active.recycle();
+        }
+        List<android.view.accessibility.AccessibilityWindowInfo> windows = null;
+        try {
+            windows = getWindows();
+        } catch (Throwable ignored) {
+        }
+        if (windows != null) {
+            for (android.view.accessibility.AccessibilityWindowInfo window : windows) {
+                if (window == null) continue;
+                AccessibilityNodeInfo root = null;
+                try {
+                    root = window.getRoot();
+                } catch (Throwable ignored) {
+                }
+                if (root != null) {
+                    CharSequence pkg = root.getPackageName();
+                    if (pkg != null && pkg.toString().equals("com.android.launcher")) {
+                        collectFocusedPackages(root, labels, found, 0, new int[] { 0 });
+                    }
+                    root.recycle();
+                }
+                window.recycle();
+            }
+        }
+        return found.size() == 1 ? found.iterator().next() : "";
+    }
+
+    private void collectFocusedPackages(AccessibilityNodeInfo node,
+                                        java.util.Map<String, String> labels,
+                                        java.util.Set<String> found,
+                                        int depth, int[] visited) {
+        if (node == null || depth > 12 || visited[0] > 700) return;
+        visited[0]++;
+        if (node.isSelected() || node.isFocused() || node.isAccessibilityFocused()) {
+            String label = ownLabel(node);
+            String pkg = labels.get(label);
+            if (pkg != null) found.add(pkg);
+        }
+        int count = Math.min(node.getChildCount(), 20);
+        for (int i = 0; i < count; i++) {
+            AccessibilityNodeInfo child = null;
+            try {
+                child = node.getChild(i);
+            } catch (Throwable ignored) {
+            }
+            collectFocusedPackages(child, labels, found, depth + 1, visited);
+            if (child != null) child.recycle();
+        }
+    }
+
+    private AccessibilityNodeInfo findByViewId(AccessibilityNodeInfo node, String id,
+                                               int depth, int[] visited) {
+        if (node == null || depth > 10 || visited[0] > 200) return null;
+        visited[0]++;
+        if (id.equals(node.getViewIdResourceName())) return node;
+        int count = Math.min(node.getChildCount(), 20);
+        for (int i = 0; i < count; i++) {
+            AccessibilityNodeInfo child = null;
+            try {
+                child = node.getChild(i);
+            } catch (Throwable ignored) {
+            }
+            AccessibilityNodeInfo hit = findByViewId(child, id, depth + 1, visited);
+            if (hit != null) {
+                if (child != null && child != hit) child.recycle();
+                return hit;
+            }
+            if (child != null) child.recycle();
+        }
+        return null;
+    }
+
+    private boolean containsAnyText(AccessibilityNodeInfo node, int depth, int[] visited,
+                                    String... needles) {
+        if (node == null || depth > 10 || visited[0] > 220) return false;
+        visited[0]++;
+        String text = node.getText() == null ? "" : node.getText().toString().trim();
+        String desc = node.getContentDescription() == null
+                ? "" : node.getContentDescription().toString().trim();
+        for (String needle : needles) {
+            if (text.contains(needle) || desc.contains(needle)) return true;
+        }
+        int count = Math.min(node.getChildCount(), 20);
+        for (int i = 0; i < count; i++) {
+            AccessibilityNodeInfo child = null;
+            try {
+                child = node.getChild(i);
+            } catch (Throwable ignored) {
+            }
+            boolean hit = containsAnyText(child, depth + 1, visited, needles);
+            if (child != null) child.recycle();
+            if (hit) return true;
+        }
+        return false;
+    }
+
+    private String selectedLabel(AccessibilityNodeInfo node, int depth, int[] visited) {
+        if (node == null || depth > 8 || visited[0] > 160) return "";
+        visited[0]++;
+        if (node.isSelected() || node.isFocused() || node.isAccessibilityFocused()) {
+            String own = nodeLabel(node, 0);
+            if (!own.isEmpty()) return own;
+        }
+        int count = Math.min(node.getChildCount(), 20);
+        for (int i = 0; i < count; i++) {
+            AccessibilityNodeInfo child = null;
+            try {
+                child = node.getChild(i);
+            } catch (Throwable ignored) {
+            }
+            String found = selectedLabel(child, depth + 1, visited);
+            if (child != null) child.recycle();
+            if (!found.isEmpty()) return found;
+        }
+        return "";
     }
 
     /**

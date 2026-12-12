@@ -68,7 +68,7 @@ public final class GuardClock extends Application {
         if (id.isEmpty()) {
             id = TimeZone.getDefault().getID();
             if (!p.edit().putString("schedule_timezone", id).commit())
-                throw new IllegalStateException(T.s("鏃犳硶淇濆瓨鍐荤粨鏃跺尯"));
+                throw new IllegalStateException(T.s("无法保存冻结时区"));
         }
         TimeZone zone = TimeZone.getTimeZone(id);
         // Also keep learning-day boundaries and their UI consistent with schedules.

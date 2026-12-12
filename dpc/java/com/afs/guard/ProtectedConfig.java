@@ -98,7 +98,8 @@ final class ProtectedConfig {
             case "afs_master_switch":
                 return key.equals("enabled");
             case "afs_temporary_pardon":
-                return oneOf(key, "package", "packages", "start_at", "end_at", "start", "end",
+                return oneOf(key, "package", "packages", "start_at", "end_at",
+                        "day_start_at", "day_end_at", "start", "end",
                         "start_minute", "end_minute", "days");
             case "afs_taboo":
                 return oneOf(key, "items", "penalty_min", "penalty_freeze", "penalty_quota");

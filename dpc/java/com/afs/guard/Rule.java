@@ -177,6 +177,23 @@ public final class Rule {
         return true;
     }
 
+    /**
+     * 这个规则是否至少冻结了另一条规则冻结的全部时间。
+     *
+     * 用于判断一次修改是不是“只收紧、不放宽”：增加星期或延长时段可以随时保存，
+     * 减少星期或缩短时段仍要等调整时段，避免绕过限制。
+     */
+    public boolean freezesAtLeast(Rule other) {
+        if (other == null) return true;
+        if (freeze != other.freeze) return false;
+        for (int day = 0; day < 7; day++) {
+            for (int minute = 0; minute < 1440; minute++) {
+                if (other.core.blocked(day, minute) && !core.blocked(day, minute)) return false;
+            }
+        }
+        return true;
+    }
+
     public boolean crossMidnightAt(int i) {
         return windows[i][0] > windows[i][1];
     }

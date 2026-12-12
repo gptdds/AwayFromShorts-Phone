@@ -243,10 +243,37 @@ final class LanQuota {
     /* ---------------- 连接配置 ---------------- */
 
     static boolean active(Context c) {
+        return configured(c) && bindings(c).length() > 0;
+    }
+
+    /** The LAN address/token are present; this does not require a shared quota binding. */
+    static boolean configured(Context c) {
         if (!sp(c).getBoolean("enabled", false)) return false;
         return !sp(c).getString("host", "").isEmpty()
-                && !sp(c).getString("token", "").isEmpty()
-                && bindings(c).length() > 0;
+                && !sp(c).getString("token", "").isEmpty();
+    }
+
+    /** A day pardon is active even when no quota cell is bound to the PC. */
+    static boolean pardonActive(Context c) {
+        if (c == null) return false;
+        TemporaryPardon.Window day = TemporaryPardon.dayWindow(c);
+        return TemporaryPardon.active(day, System.currentTimeMillis());
+    }
+
+    /**
+     * Small independent payload carried by the existing authenticated LAN poll.
+     * The PC applies it only to schedule/quota enforcement, never to force mode,
+     * study linkage, check-in penalties or key gates.
+     */
+    static JSONObject pardonReport(Context c) {
+        JSONObject out = new JSONObject();
+        TemporaryPardon.Window day = TemporaryPardon.dayWindow(c);
+        long now = System.currentTimeMillis();
+        put(out, "kind", "day");
+        put(out, "active", TemporaryPardon.active(day, now));
+        put(out, "startAt", day == null ? 0L : day.start);
+        put(out, "until", day == null ? 0L : day.end);
+        return out;
     }
 
     static boolean enabled(Context c) {
@@ -505,7 +532,8 @@ final class LanQuota {
      * reports 里每一项：{id: 电脑池 id, group: 本地额度组 id, usedSeconds, apps}。
      */
     static void pollAsync(final Context c, final JSONArray reports, final Runnable onResult) {
-        if (!active(c) || reports == null || reports.length() == 0) return;
+        if (!configured(c) || reports == null) return;
+        if (reports.length() == 0 && !pardonActive(c)) return;
         synchronized (LOCK) {
             long now = System.currentTimeMillis();
             if (now - lastStart < MIN_GAP_MS) return;
@@ -556,7 +584,10 @@ final class LanQuota {
         String token = p.getString("token", "");
         if (host.isEmpty() || token.isEmpty()) return;
         JSONObject body = new JSONObject();
-        put(body, "pools", reports);
+        if (reports.length() > 0) {
+            put(body, "pools", reports);
+        }
+        put(body, "pardon", pardonReport(c));
         // 顺带把手机端所有每日限额格子上报一份（含未绑定的），电脑只读展示，
         // 不在那边参与判断，也不参与共享池合并。
         JSONArray cells = quotaCells(c);

@@ -2684,6 +2684,7 @@ yyyy年M月d日	MMM d, yyyy
 重新输入凭据以验证账号	Re-enter credentials to verify the account
 重置	Reset
 重置。	resets at the boundary.
+重置（跟随调整时段的起点）。	resets at the adjustment-window start.
 重置。现在先回到桌面，下次再说。	 resets. Go back to the home screen for now.
 重置主题色彩？	Reset accent colours?
 重置时刻只能是 0–23 时	Reset hour must be 0-23
@@ -3257,7 +3258,8 @@ AI 调整协议	AI adjustment protocol
 尚未选择应用；可以稍后从应用库拖入	No apps selected; you can drag them in from the tray later
 已选 %d 个应用\n%s	%d selected\n%s
 已保存冻结时段 · %d 个应用	Freeze window saved · %d apps
-已有相同冻结时段，直接在那个时段里选择应用即可	That freeze window already exists; select apps there
+已并入相同冻结时段 · %d 个应用	Merged into the matching freeze window · %d apps
+这个时段与现有时段相同，保存后会合并	This schedule matches an existing one and will be merged when saved
 从其他时段移入要等调整时段 %s	Moving in from another window waits for the adjustment window %s
 强制模式已开启 · 关闭请到设置	Forced mode is on · turn it off in Settings
 进入强制模式	Enter forced mode
@@ -3287,9 +3289,18 @@ AI 调整协议	AI adjustment protocol
 关闭后会立即解除应用冻结、使用限额、学习联动、断网、页面拦截、锁机和亮屏灰度；调整时段会清零。全部规则与名单都会保留，15 分钟后自动重新开启。	Turning it off lifts app freezes, usage limits, study linkage, network and page blocking, lock and grayscale immediately; the adjustment window is cleared. All rules and lists are kept, and the switch turns back on automatically after 15 minutes.
 总开关已关闭，调整时段已清零；规则和名单已保留，15 分钟后自动重新开启	Master switch off, adjustment window cleared; rules and lists kept, and it turns back on automatically after 15 minutes
 
-已暂停	Paused 暂停目标	Pause goal 恢复目标	Resume goal 已暂停目标，不再计入今日待打卡	Goal paused — no longer counts toward today's pending check-ins 已恢复目标	Goal resumed 目标状态保存失败，请重试	Could not save the goal state. Try again. 暂停 / 恢复目标只能在调整时段 %s 内进行	Pausing or resuming goals is only available during the adjustment window %s.
+已暂停	Paused
+暂停目标	Pause goal
+恢复目标	Resume goal
+已暂停目标，不再计入今日待打卡	Goal paused — no longer counts toward today's pending check-ins
+已恢复目标	Goal resumed
+目标状态保存失败，请重试	Could not save the goal state. Try again.
+暂停 / 恢复目标只能在调整时段 %s 内进行	Pausing or resuming goals is only available during the adjustment window %s.
 
-打卡重置时间	Check-in reset time 打卡重置时间已改为 	Check-in reset time changed to  每天到这个时刻，打卡进度翻到新的一天；已写好的日期不会被改写。	At this time each day the check-in day rolls over; dates already recorded stay unchanged. 每日 %02d:%02d	Daily %02d:%02d
+打卡重置时间	Check-in reset time
+打卡重置时间已改为 	Check-in reset time changed to 
+每天到这个时刻，打卡进度翻到新的一天；已写好的日期不会被改写。	At this time each day the check-in day rolls over; dates already recorded stay unchanged.
+每日 %02d:%02d	Daily %02d:%02d
 统计周期：%s 起（24 小时）	Statistics cycle: 24 hours from %s
 历史取决于系统留存；已有数据会持续归档。日、月、年统计按自定义统计周期计算	History depends on system retention; existing data keeps being archived. Daily, monthly and yearly statistics use the custom statistics cycle.
 打卡与统计重置时间	Check-in and statistics reset time
@@ -3308,7 +3319,7 @@ AI 调整协议	AI adjustment protocol
 请输入 0–%d 天	Enter a number of days from 0 to %d
 每日重置时间	Daily reset time
 每日重置时间已改为 	Daily reset time changed to 
-每天到这个时刻，打卡、番茄钟、屏幕使用、本地统计和时间限额一起翻到新的一天；已写好的日期不会被改写。	At this time each day, check-ins, pomodoro, screen usage, local statistics and time limits all roll over together; dates already recorded stay unchanged.
+每天到这个时刻，打卡、番茄钟、屏幕使用和本地统计翻到新的一天；时间额度改为跟随「调整时段」的起点重置。已写好的日期不会被改写。	At this time each day, check-ins, pomodoro, screen usage and local statistics roll over. Time quotas now reset at the adjustment-window start. Dates already recorded stay unchanged.
 
 天	Day
 常用	Common
@@ -3316,7 +3327,457 @@ AI 调整协议	AI adjustment protocol
 热爱券最多累计 3 张，先用掉一张再领	Love tickets cap at 3; spend one before claiming another
 热爱券已满 3 张	3 love tickets saved
  最多累计 3 张，未使用 	 Max 3 saved, unused 
+最多累计 3 张，未使用 	Max 3 saved, unused 
 今天已经用过一张热爱券，明天再兑换	One love ticket per day; come back tomorrow
 本周已经用满 3 张热爱券，下周再兑换	Weekly love-ticket limit reached; come back next week
+最后一次热爱券	Last love ticket this week
+这是本周第 3 张、也是最后一张热爱券，用完本周将不能再兑换。	This is the third and final love ticket this week; after using it you cannot redeem another until next week.
+再次确认使用	Confirm again
+确认现在使用本周最后一张热爱券？	Use the final love ticket for this week now?
+确认使用	Confirm use
  一周最多用 	 Max per week: 
  张，本周已用 	 , used this week: 
+\n仅冻结；其他格超过 5 分钟后冻结。	\nFreeze only; the other cells freeze after 5 minutes.
+\n今天已完成首次提醒；其他格超过 5 分钟后冻结，不会再次提醒。	\nThe first reminder was already shown today; the other cells freeze after 5 minutes and will not remind again.
+\n今天已选：	\nChosen today:
+\n今天还没有使用。任一格产生用量后，这一格继续使用自己的额度；其他格可在 %d 分钟后弹窗提醒一次，超过 5 分钟后冻结。	\nNo usage yet today. Once any cell is used, that cell keeps its own quota; the other cells get one popup reminder after %d minutes and freeze after 5 minutes.
+\n原因：	\nReason:
+\n最近实际回调：	\nLast actual callback:
+\n计划检查：	\nScheduled check:
+\n首次等待 %d 分钟会弹窗提醒一次；其他格超过 5 分钟后冻结。	\nThe first wait of %d minutes shows one popup reminder; the other cells freeze after 5 minutes.
+ · 临时赦免中	 · pardon active
+ · 今天尚未选择\n	 · not chosen today\n
+ · 今天已选 	 · chosen today 
+ · 到 	 · until 
+ · 剩余 	 · left 
+ · 完成目标后解冻	 · unfreezes once the goal is done
+ · 已达上限，正在灰度	 · cap reached, greying out
+ · 已隐藏	 · hidden
+ · 每天最多新学 	 · new per day up to 
+ · 统计失败，稍后重试	 · stats failed, retrying later
+ · 预设 %s–%s	 · preset %s–%s
+ 个冻结时段	 freeze windows
+ 个应用从各自冻结结束点接续，最早 	 apps continue from their own freeze end, earliest 
+ 个应用正在延长，最后一笔到 	 apps are being extended, the last one until 
+ 分钟 · 点击修改	 min · tap to edit
+ 分钟 · 电脑已用 	 min · PC used 
+ 分钟解冻	 min unfreeze
+ 张 · 	 tickets · 
+ 接续，目标完成前不会解冻（待接续）	 continue; no unfreeze until the goal is done (pending)
+ 条 · 已处理 	 items · handled 
+ 自动结束	 ends automatically
+ 起，目标完成前不会解冻	 on; no unfreeze until the goal is done
+ 题 · 今日已处理 	 questions · handled today 
+%d 个时段 · %d 个应用	%d windows · %d apps
+%d 个额度 · %d 个应用	%d quotas · %d apps
+%d 小时	%d h
+%d 小时 %d 分	%d h %d min
+%d 小时 %d 分钟	%d h %d min
+%d 格共享	%d cells shared
+%d月%d日 %s	%d/%d %s
+%s · %s	%s · %s
+%s · %s · %s	%s · %s · %s
+%s 已临时赦免 · %s	%s pardoned · %s
+/	/
+0 个	0
+1–5 分钟	1–5 min
+20:00 打卡罚时部分已生效：	The 20:00 check-in penalty is partly active:
+AI/外部	AI/external
+AI/外部调整	AI/external adjustment
+AI/外部调整统计	AI/external adjustment stats
+AI/外部：目标默认下滑	AI/external: swipe down on goals by default
+JSON 规则备份与恢复	JSON rule backup and restore
+M/d HH:mm	M/d HH:mm
+yyyy年M月d日 HH:mm	MMM d, yyyy HH:mm
+↑ 上滑拍一张照片	↑ Swipe up to take a photo
+↑ 完成    ↓ 延时	↑ Done    ↓ Snooze
+↑ 完成待办   ↓ 延时提醒	↑ Complete to-do   ↓ Remind later
+。所选格继续按自己的额度运行，下一个额度日重新选择。	. The chosen cell keeps its own quota; pick again on the next quota day.
+」删掉后不能恢复。	" cannot be restored once deleted.
+」绑定到哪个电脑池	" binds to which PC pool
+上滑完成 · 下滑自定义延时 · 不占学习进度，也不延长冻结	Swipe up to complete · swipe down to set a custom snooze · does not count toward study progress or extend the freeze
+上滑完成于 	Completed by swiping up at 
+上滑完成，下滑延时提醒	Swipe up to complete, swipe down to snooze
+不会解冻	will not unfreeze
+不适用 · 此版本使用设备管理执行冻结；Shizuku 执行器属于无障碍版	Not applicable · this version freezes through device admin; the Shizuku executor belongs to the accessibility edition
+不适用 · 没有设备管理权限，无法核对系统冻结状态	Not applicable · no device admin permission, so the system freeze state cannot be verified
+与记忆一致：到期旧题按遗忘风险优先，新题按入库顺序补位；未学稳的题到点继续巩固。	Same as memory: due old cards come first by forgetting risk, new cards fill in by creation order; cards not yet learned well keep coming back on time.
+与记忆使用相同的到期规则，未学稳的题会到点返回。	Uses the same due rules as memory; cards not yet learned well return on time.
+与记忆共用 FSRS；认识后按步骤巩固，模糊或忘记后当天重学。重排保留今日进度与新学额度。	Shares FSRS with memory; known cards are reinforced step by step, fuzzy or forgotten ones are relearned the same day. Rescheduling keeps today's progress and new-card allowance.
+专注与守护	Focus and guard
+专注的时间，\n留给自己。	Focus time,\nkept for yourself.
+临时赦免	Temporary pardon
+临时赦免不可用	Temporary pardon unavailable
+临时赦免已清除	Temporary pardon cleared
+临时赦免开始时间	Temporary pardon start time
+临时赦免未能保存	Could not save the temporary pardon
+临时赦免结束时间	Temporary pardon end time
+云端配置	Cloud configuration
+互斥格子首次到点后	After the first cell in an OR set is due
+亮屏上限只能是 5–1440 分钟	The screen-on cap must be 5–1440 minutes
+亮屏时长未能保存	Could not save the screen-on duration
+亮屏时间上限	Screen-on time cap
+仅冻结\n超过 5 分钟后其他格冻结	Freeze only\nother cells freeze after 5 minutes
+今天的热爱已领取	Today's passion has been claimed
+今日专注 %s · 拦截 %d 次	Focus today %s · blocked %d times
+今日刷题	Today's quiz
+今日刷题完成	Today's quiz done
+今日暂停 · %s · %s	Paused today · %s · %s
+今日队列 	Today's queue 
+低	Low
+使用一张热爱卡	Use a passion card
+使用情况访问设置	Usage access settings
+使用统计	Usage stats
+使用限额延时冻结生效中：今日目标完成前不会解冻	Quota delay freeze is active: no unfreeze until today's goal is done
+修改含应用的时段要等调整时段 %s	Editing a window that contains apps must wait for the adjustment window %s
+先给应用设置冻结时段或时间限额	Set a freeze window or a time quota for the app first
+先选择要赦免的应用	Pick the apps to pardon first
+全局停用只能在调整时段 %s 内修改	Global disable can only be changed during the adjustment window %s
+全局按星期停用未能保存	Could not save the global weekday disable
+全局暂停	Global pause
+全局暂停（五类）	Global pause (five kinds)
+共享额度 	Shared quota 
+关键	Key
+写一个标题或说明再保存	Write a title or a note before saving
+冻结 +%d 分钟 · 限额 -%d 分钟	Freeze +%d min · quota -%d min
+减少动效	Reduce motion
+分钟只能是 0–59	Minutes must be 0–59
+分钟数只能是 1–60	The number of minutes must be 1–60
+分钟，例如 150	minutes, e.g. 150
+删除待办	Delete to-do
+刷题卡 · 答题	Quiz card · answer
+券明细	Ticket details
+加入	Join
+加入或集	Join OR set
+单次上限间隔（1–36500 天）	Per-run cap interval (1–36500 days)
+原冻结结束后继续冻结中	Still frozen after the original freeze ended
+发送测试通知	Send a test notification
+只显示真实专注会话和已验证的系统执行结果；不以计划时长冒充使用时长。	Only real focus sessions and verified system results are shown; planned durations are never passed off as usage time.
+可从首页 → 待办卡查看或改时间	View or change the time from Home → To-do cards
+可以多选；选中的应用共用这一段一次性赦免时间	Multiple choices allowed; the selected apps share this one-off pardon period
+可以多选；选中的应用共用这一段时间	Multiple choices allowed; the selected apps share this period
+同一张卡每天最多攒一张券	One card earns at most one ticket per day
+同组格子：	Cells in this set:
+后开始冻结	then freezes
+后解冻	then unfreezes
+复习设置无效	Invalid review settings
+如果你看到这条通知，到点提醒可以正常工作。	If you can see this notification, on-time reminders work.
+学习联动	Study gate
+学习联动延时生效中：自 	Study gate delay is active: from 
+学习联动：将在原冻结结束点 	Study gate: at the original freeze end 
+守护中	Guarding
+守护成功率	Guard success rate
+守护未就绪	Guard not ready
+完成学习步骤 	Finished study step 
+定时 	Scheduled 
+定时 · 	Scheduled · 
+定时待办	Scheduled to-do
+定时待办到点后会出现在这里	Scheduled to-dos show up here when due
+小于 1 分钟	under 1 min
+尚无运行明细	No run details yet
+局域网额度	LAN quota
+工具箱为空	Toolbox is empty
+左右推换卡 · 到总结页补完	Push left/right to switch cards · finish on the summary card
+左右推换卡 · 完成后自动打卡	Push left/right to switch cards · auto check-in when done
+已关闭 · 调整时段已清零（可预设）	Off · the adjustment window is cleared (can be preset)
+已到时间	Time is up
+已加入或集	Joined the OR set
+已取消	Cancelled
+已取消于 	Cancelled at 
+已处理 · 	Handled · 
+查看更多	View more
+查看更多已处理待办	View handled to-dos
+收起已处理待办	Collapse handled to-dos
+已完成 · 左右推换卡	Done · push left/right to switch cards
+已延时提醒	Snoozed
+已开启 · 仅调整时段可修改	On · only editable during the adjustment window
+已恢复全部星期的五类限制	All five kinds of limits restored for every weekday
+已提交执行；稍后重新运行诊断查看结果	Submitted; rerun diagnostics later to see the result
+已攒的券会保留。	Tickets already earned are kept.
+已更新按星期停用：%s · %s	Weekday disable updated: %s · %s
+已清掉 	Cleared 
+已清理 %d 条旧执行事件	Cleaned up %d old execution events
+已绑定 %d 个共享格子 · %d 个已同步	%d shared cells bound · %d synced
+已绑定的共享格子	Bound shared cells
+已绑定：	Bound:
+已结束	Ended
+已解冻所有应用的时段与使用限额 %d 分钟	Unfroze every app's windows and usage quota for %d minutes
+已解除绑定	Unbound
+已退出或集	Left the OR set
+已选 %d 个应用	%d apps selected
+已领取 · 左右推换卡	Claimed · push left/right to switch cards
+已验证冻结切换	Freeze switching verified
+并入更多格子	Merge in more cells
+应用状态	App state
+延时冻结中：目标完成前不会按基础时间解冻	Delay freeze active: no unfreeze on the base schedule until the goal is done
+延时冻结已持续 	Delay freeze has lasted 
+延时冻结正在接续，不会按基础时段的结束点提前解冻。	The delay freeze is continuing and will not end early at the base window's end.
+延时冻结生效中 · 实际结束于 	Delay freeze active · actually ends at 
+延时提醒	Snooze
+延时生效中	Delay active
+延长冻结还在进行，实际结束点见下方。	The extended freeze is still running; the actual end is shown below.
+开始时间	Start time
+异常 · %d 个应用的系统状态与规则不一致；可重新应用当前规则	Error · %d apps have a system state that differs from the rules; reapply the current rules
+异常 · 定时失败：	Error · scheduling failed:
+异常 · 尚未取得设备所有者，系统冻结不可用；请按部署说明授权	Error · device owner not granted, so system freeze is unavailable; authorize it as described in the deployment notes
+异常 · 开机恢复接收器被禁用	Error · the boot recovery receiver is disabled
+异常 · 未收到近期守护巡检；检查后台限制并重新打开应用	Error · no recent guard patrol; check background restrictions and reopen the app
+异常 · 本地数据库不可用：	Error · local database unavailable:
+异常 · 本地数据库迁移失败；冻结仍由原规则执行	Error · local database migration failed; freezing still follows the original rules
+异常 · 诊断未完成：	Error · diagnostics incomplete:
+当前只能查看。全局停用与调整时段绑定，请在 %s 内修改。	View only for now. Global disable is tied to the adjustment window; change it during %s.
+当前处在基础冻结时段；如果还叠加了延时冻结，下方会写明实际的延时结束点。	You are in a base freeze window; if a delay freeze is stacked on top, the actual delayed end is shown below.
+当天 	That day 
+当天的打卡可点记录撤回；昨天及更早的记录已锁定。红色是禁忌卡认领	Check-ins from that day can be undone by tapping the record; yesterday and earlier are locked. Red means a taboo card was claimed
+待办不能为空	The to-do cannot be empty
+待办卡 · 	To-do card · 
+待办已保存；请允许通知，到点才会弹桌面提醒。	To-do saved; allow notifications so the desktop reminder can pop up on time.
+待办已加入打卡页	To-do added to the check-in page
+待办已完成	To-do completed
+待办已定时，到点会发桌面提醒	To-do scheduled; a desktop reminder will be sent on time
+待办已满，请先清掉一些已处理的	To-dos are full; clear some handled ones first
+待办提醒测试	To-do reminder test
+待办未保存，请重试	The to-do was not saved, try again
+待办标题	To-do title
+待办没能保存	The to-do could not be saved
+待办没能完成	The to-do could not be completed
+待处理	Pending
+待处理 	Pending 
+待接续	Pending continuation
+待电脑识别	Waiting for the PC to recognize it
+总结卡 · 完成	Summary card · done
+或集	OR set
+或集标识无效	Invalid OR-set id
+或集：	OR set:
+或集：未加入 · 点这里选择互斥格子	OR set: not joined · tap here to pick mutually exclusive cells
+所有已完成和已取消的记录会被删掉，没处理的待办不受影响。	All completed and cancelled records are deleted; unhandled to-dos are not affected.
+所选日期可暂停全部五类限制，也可逐项选择。规则、名单和已用时间都会保留。	On the chosen date you can pause all five kinds of limits or pick them one by one. Rules, lists and time already used are kept.
+打不开系统设置	Could not open system settings
+打卡罚时与学习联动	Check-in penalty and study gate
+打开运行状态	Open run status
+执行失败	Execution failed
+把「	Put "
+把哪一格加入同一或集？	Which cell should join the same OR set?
+抽取与复习设置	Draw and review settings
+抽取数量（1–1000）	Number to draw (1–1000)
+指定一个或多个应用和一次性时间段；只能在调整时段内修改	Pick one or more apps and a one-off period; only editable during the adjustment window
+收起	Collapse
+数据库备份完整性校验失败	Database backup integrity check failed
+数据库备份格式无效	Invalid database backup format
+断网延时生效中：今日目标完成前，调整时段内也保持断网	Offline delay is active: the network stays off even during the adjustment window until today's goal is done
+无法替换旧数据库	Could not replace the old database
+无法替换旧数据库共享内存	Could not replace the old database shared memory
+无法替换旧数据库日志	Could not replace the old database journal
+无法清理旧数据库共享内存	Could not clean up the old database shared memory
+无法清理旧数据库日志	Could not clean up the old database journal
+无计划切换	No scheduled switch
+无障碍设置	Accessibility settings
+日期已更新，请从今日刷题继续	The date changed; continue from today's quiz
+时间格、要冻结的应用与每日节奏	Time slots, apps to freeze and the daily rhythm
+星期冻结	Weekday freeze
+星期冻结只对共享额度开放	Weekday freeze is only available for shared quotas
+星期冻结选择无效	Invalid weekday freeze selection
+更换电脑池	Change PC pool
+最后一次完整成功执行：	Last complete successful run:
+最近一次执行	Most recent run
+未安装 · 冻结和限额名单保留	Not installed · freeze and quota lists are kept
+未开启 · 调整时段内可设置全局或自定义暂停	Off · set a global or custom pause during the adjustment window
+未开启 · 选择应用和时间段	Off · pick apps and a period
+未设置冻结时段	No freeze window set
+未连上电脑	Not connected to a PC
+本地数据库统计不可用：	Local database stats unavailable:
+松手，完成待办	Release to complete the to-do
+松手，设置延时	Release to set a snooze
+查看风格效果	Preview the style
+格子不存在，请刷新后重试	The cell does not exist; refresh and try again
+正在检查	Checking
+正在检查应用状态	Checking app state
+正在清理旧事件…	Cleaning up old events…
+正在读取本地数据库…	Reading the local database…
+正在读取电脑上的共享池…	Reading the shared pools on the PC…
+正在读取系统状态…	Reading system state…
+正常	OK
+正常 · 使用情况访问可用	OK · usage access is available
+正常 · 关键词无障碍服务已连接	OK · the keyword accessibility service is connected
+正常 · 后台守护已连接且近期巡检正常	OK · the background guard is connected and recent patrols are fine
+正常 · 后备任务在系统队列中	OK · the fallback job is in the system queue
+正常 · 定时请求已被系统接受：	OK · the scheduled request was accepted by the system:
+正常 · 尚无已记录的执行失败	OK · no recorded execution failures
+正常 · 已忽略系统电池优化；厂商后台限制需另外检查	OK · system battery optimization is ignored; vendor background restrictions still need checking
+正常 · 已核对 %d 个已安装应用，系统状态与规则一致	OK · checked %d installed apps; system state matches the rules
+正常 · 开机恢复接收器已注册；最近开机回调：	OK · the boot recovery receiver is registered; last boot callback:
+正常 · 本地数据库迁移 %s；规则 %d 条；待同步变更 %d 条	OK · local database migration %s; %d rules; %d changes pending sync
+正常 · 设备所有者已授权	OK · device owner is authorized
+正常 · 通知权限可用	OK · notification permission is available
+每个额度的分钟数、用量与重置时刻	Minutes, usage and reset time for each quota
+每天 %d 分钟	%d min per day
+每天 %d 小时	%d h per day
+每天新学上限（0–1000）	Daily new-card cap (0–1000)
+每天累计亮屏达到这个时长后，整机自动变灰；%s恢复。	Once daily screen-on time reaches this duration the whole device greys out; %srestores it.
+每张券解冻分钟数 1–60	Unfreeze minutes per ticket: 1–60
+没有补充说明	No extra note
+测试通知已发送；没看到请检查系统通知的横幅/锁屏开关	Test notification sent; if you do not see it, check the banner and lock-screen switches in system notifications
+测试通知没能发送	The test notification could not be sent
+添加绑定	Add binding
+清理 30 天前的执行事件	Clean up execution events older than 30 days
+清理失败：	Cleanup failed:
+清空已处理	Clear handled
+清除赦免	Clear pardon
+点击修改；选中的应用共用这一段时间	Tap to edit; the selected apps share this period
+点这里去完成对应任务	Tap here to finish the matching task
+热爱券使用记录无效	Invalid passion ticket usage record
+热爱券记录	Passion ticket records
+热爱券记录无效	Invalid passion ticket record
+热爱卡 · 领取	Passion card · claim
+特效档位	Effect tier
+特效档位，	Effect tier,
+生效中	Active
+用一张热爱券	Use one passion ticket
+电池优化设置	Battery optimization settings
+电脑已用 	PC used 
+电脑端	PC side
+电脑端还没有跨设备格子	No cross-device cells on the PC yet
+真实修改受保护配置计 1 次，并按禁忌卡设置延长冻结、扣减时间限额；	A real change to the protected config counts as 1 and extends the freeze and cuts the time quota per the taboo card settings;
+禁忌 	Taboo 
+禁忌卡 · 没做	Taboo card · not done
+禁忌卡 · 认领	Taboo card · claim
+立即待办 · 定时未设	Immediate to-do · no time set
+立即进入打卡	Go to check-in now
+等待巩固	Waiting for reinforcement
+等待生效	Waiting to take effect
+系统健康诊断	System health diagnostics
+系统通知设置	System notification settings
+累计	Total
+绑定哪个本地额度格子	Which local quota cell to bind
+绑定已保存；打开「启用」并确认地址和令牌后开始同步。	Binding saved; turn on "Enable" and confirm the address and token to start syncing.
+结束时间	End time
+结束时间必须晚于现在	The end time must be later than now
+编辑待办	Edit to-do
+罚时	Penalty
+联动、罚时和每个受管应用此刻的状态	The current state of study gate, penalties and every managed app
+自定义亮屏上限	Custom screen-on cap
+自定义时间	Custom time
+自定义范围	Custom range
+自定义范围至少选择一项；不需要暂停时请取消全部星期	Pick at least one item for a custom range; if you do not want a pause, uncheck every weekday
+自定义：	Custom:
+自律规则只在调整时段 %s 内可修改	Discipline rules can only be changed during the adjustment window %s
+至少还需要另一个限额格子	At least one more quota cell is needed
+补充说明（可选）	Extra note (optional)
+规则备份	Rule backup
+解冻中 · 剩余 	Unfreezing · remaining 
+解除绑定	Remove binding
+警告 · 使用情况访问未授权，时间限额无法正常计时	Warning · usage access is not granted, so the time quota cannot be timed properly
+警告 · 关键词无障碍服务未连接；到无障碍设置检查。此服务不影响系统冻结权限	Warning · the keyword accessibility service is not connected; check it in accessibility settings. It does not affect system freeze permission
+警告 · 尚无成功排程记录；可重新应用当前规则	Warning · no successful scheduling record yet; reapply the current rules
+警告 · 最近执行失败：	Warning · the most recent run failed:
+警告 · 未允许精确闹钟；系统可能延迟切换，请在应用特殊权限中授权	Warning · exact alarms are not allowed; the system may delay switching, grant it in special app permissions
+警告 · 本地数据库迁移尚未完成；冻结仍由原规则执行	Warning · local database migration is not finished; freezing still follows the original rules
+警告 · 电池优化可能延迟后台任务；请检查电池优化设置	Warning · battery optimization may delay background jobs; check the battery optimization settings
+警告 · 系统队列中没有后备任务	Warning · there is no fallback job in the system queue
+警告 · 通知被关闭，可能看不到守护状态	Warning · notifications are off, so you may not see the guard state
+记忆卡 · 复习	Memory card · review
+请先自行核对，再提交评分	Check it yourself first, then submit the rating
+请按当前复习顺序作答	Answer in the current review order
+请输入 1–525600 分钟	Enter 1–525600 minutes
+请输入 5–1440 之间的分钟数	Enter a number of minutes between 5 and 1440
+请选择另一个格子	Pick another cell
+请选择未来的时间	Pick a time in the future
+调整时段只能在 %s 内修改	The adjustment window can only be changed during %s
+调整时段已预设，开启总开关后生效	The adjustment window is preset; it takes effect once the master switch is on
+调整时段绑定	Adjustment window binding
+运维指令	Ops commands
+近 7 天专注与拦截	Focus and blocks over the last 7 days
+近 7 天暂无本地事件记录	No local events in the last 7 days
+还没有冻结时段\n新建一个时间格，再把应用拖进去	No freeze windows yet\nCreate a time slot, then drag apps into it
+还没有卡片	No cards yet
+还没有受冻结时段或使用限额管理的应用	No apps are managed by a freeze window or usage quota yet
+还没有可用的热爱券	No passion tickets available yet
+还没有待办	No to-dos yet
+还没有记录	No records yet
+这张券已用完	This ticket is used up
+这张卡今天已攒过券	This card already earned a ticket today
+这是一次性时间段，优先豁免所选应用的冻结时段、应用使用额度和每日限额。只能在调整时段内创建、延长或清除；学习联动、断网、罚时和钥匙门槛仍然生效。	This is a one-off period that takes priority in pardoning the selected apps' freeze windows, app usage quotas and daily quotas. It can only be created, extended or cleared during the adjustment window; study gate, network-off, penalties and the key gate stay in effect.
+这条待办已经处理过	This to-do has already been handled
+这条待办已经处理过，不能编辑	This to-do has already been handled and cannot be edited
+连上了 · %d 个共享池	Connected · %d shared pools
+退出	Leave
+退出后这一格不再跟随同组成员冻结	After leaving, this cell no longer freezes with the rest of the set
+退出后，这一格不再跟随同组冻结；其他成员仍保留原来的或集。当天已用时间和冻结时段不会改变。	After leaving, this cell no longer freezes with its group; the other members keep the original OR set. Time already used today and freeze windows stay unchanged.
+退出或集	Leave OR set
+退出或集要等调整时段 %s	Leaving an OR set must wait for the adjustment window %s
+退出要等调整时段 %s	Leaving must wait for the adjustment window %s
+退出这个或集？	Leave this OR set?
+选择一张热爱卡	Pick a passion card
+选择要赦免的应用	Pick the apps to pardon
+赦免卡	Pardon cards
+使用赦免卡	Use pardon card
+使用时赦免卡	Use hour pardon card
+使用赦免卡？	Use the pardon card?
+赦免卡不可用	Pardon card unavailable
+赦免卡本周已用	Pardon card used this week
+时赦免卡本周已用	Hour card used this week
+赦免卡可用	Pardon card available
+时卡可用	Hour card available
+时卡本周已用	Hour card already used this week
+本周可用	Available this week
+本周已使用	Used this week
+赦免卡 · 本周 %d 张	Pardon card · %d this week
+时赦免卡 · 本周 %d 张	Hour pardon cards · %d this week
+本周的赦免卡已经用过，周六 00:00 后恢复	This week's pardon card was already used; it returns Saturday at 00:00
+本周的时赦免卡已经用过，周六 00:00 后恢复	This week's hour pardon card was already used; it returns Saturday at 00:00
+赦免卡正在生效，不能重复使用	The pardon card is already active
+赦免卡未能保存	Could not save the pardon card
+时赦免卡不可用	Hour pardon card unavailable
+一张时赦免卡最多只能选择 3 个应用	An hour pardon card can cover at most 3 apps
+时赦免卡未能保存	Could not save the hour pardon card
+上一张时赦免卡仍在生效，结束后才能使用新卡	The previous hour pardon card is still active; wait for it to end before using another
+ · 赦免卡生效中	 · pardon card active
+赦免卡跟随禁忌罚时，每周六 00:00 恢复一张。覆盖全部受管应用 %s。可在调整时段自定义时长。	The pardon card follows the taboo-penalty reset and returns every Saturday at 00:00, covering every managed app for %s. Its duration can be customized during the adjustment window.
+赦免时长只在调整时段 %s 内可改；修改只影响下次使用。	The pardon duration can only be changed during the adjustment window %s; changes apply to the next use.
+赦免时长 · %s	Pardon duration · %s
+将从现在起放行全部受管应用，持续 %s：冻结时段、时间限额、学习联动和罚时都暂时失效。断网规则保持原设置；电脑端强制模式与手动屏蔽仍优先。	All managed apps will be released starting now for %s: freeze windows, time quotas, study linkage and penalties are temporarily waived. Network blocking keeps its current settings; PC force mode and manual blocks still take precedence.
+赦免卡已生效，全部受管应用覆盖 %s	Pardon card active for all managed apps for %s
+赦免时长只能在调整时段 %s 内修改	The pardon duration can only be changed during the adjustment window %s
+赦免时长	Pardon duration
+范围 1 分钟–24 小时；当前 %s。	Range 1 min–24 h; current %s.
+小时	h
+小时填 0–24，分钟填 0–59	Enter 0–24 hours and 0–59 minutes
+赦免时长只能是 1 分钟–24 小时	Pardon duration must be between 1 minute and 24 hours
+赦免时长未能保存	Could not save the pardon duration
+赦免时长已改为 %s	Pardon duration changed to %s
+选择时赦免卡应用	Choose apps for the hour pardon card
+最多选择 3 个应用，共同时赦免 4 小时	Choose up to 3 apps to share a 4-hour pardon
+时赦免卡已生效 · %d 个应用 · 4 小时	Hour pardon card active · %d apps · 4 hours
+最多只能选择 %d 个应用	You can select at most %d apps
+ · 全部应用剩余 	All apps remaining: 
+ · %d 个应用剩余 %s	%d apps remaining: %s
+每周最多兑换 1 张，周六 00:00 后恢复。	At most one love card can be redeemed per week; it returns Saturday at 00:00.
+本周已经用过热爱券，周六 00:00 后再兑换	A love card was already used this week; another becomes available Saturday at 00:00
+本周已经用过 1 张热爱券，周六 00:00 后再兑换	A love card has already been used this week; another becomes available Saturday at 00:00
+这是本周唯一一张热爱券，用完要到周六 00:00 后才能再次兑换。	This is the only love card available this week; the next one returns Saturday at 00:00.
+确认现在使用本周唯一一张热爱券？	Use this week's only love card now?
+通知已开启，到点会发桌面提醒	Notifications are on; a desktop reminder will be sent on time
+通知未开启，先打开系统通知设置	Notifications are off; turn on system notification settings first
+通知未开启：到点不会弹桌面提醒。点这里打开系统通知设置。	Notifications are off: no desktop reminder will pop up on time. Tap here to open system notification settings.
+通知没开；到点打卡页仍会出现待办，但不会弹提醒。	Notifications are off; the to-do still shows on the check-in page when due, but no reminder pops up.
+部分接续	Partly continuing
+重新应用当前规则	Reapply the current rules
+重新运行诊断	Rerun diagnostics
+重置时间未能保存，请重试	The reset time could not be saved, try again
+需要复习	Needs review
+题目已更新，请重新作答	The questions were updated; answer again
+高	High
+（%s）	(%s)
+（已有或集）	(already in an OR set)
+（已绑定）	(bound)
+＋  新建冻结时段	＋  New freeze window
+＋ 加入或集	＋ Join OR set
+＋ 并入更多格子	＋ Merge in more cells
+＋ 添加热爱卡	＋ Add passion card
+，当前	, current
+，还剩 	, remaining 
+，还有 	, in 
+；另有 	; another 
+一个格子放一个应用，就是它单独的一份额度；放多个应用，就是它们共用同一份额度。加入「或集」后，同组任意一格今天产生用量，被使用的那一格继续按自己的额度运行；其他格默认等待 4 分钟、可按格设置为 1–5 分钟后弹窗提醒一次，不会把当前应用请出前台；超过 5 分钟后冻结。加入或集随时都能做，退出或集要等调整时段。冻结时段优先于时间限额：时段内直接冻结，额度不会把应用放行；加入或集或未绑定时段则全天累计。%s重置，改格子不清空已用时间。加到格子里的操作随时都能做（加应用、加分钟数）；移出应用、调小分钟数、删格子只在调整时段 %s 内开放。使用限额默认参与学习联动，任务未完成时会按学习联动冻结；关键应用仍豁免。	One app in a cell gets its own allowance; several apps share one. With an OR set, the first cell used today keeps its own allowance. The other cells show a one-time popup reminder after the default four-minute wait, configurable from 1–5 minutes, without removing the current app from the foreground, and freeze after more than 5 minutes. Joining an OR set is always available; leaving it requires the adjustment window. Freeze windows take priority over usage quotas: inside a freeze window the app is frozen and a remaining quota cannot release it; OR-set and unbound cells still count all day. Resets at %s; edits never reset used time. Adding apps or minutes is always available; removing apps, lowering minutes and deleting cells open only inside the adjustment window %s. Usage quotas follow study linkage by default and freeze when today's tasks remain incomplete; key apps stay exempt.
+一行就是一个额度：只放一个应用是它单独的一份，放多个应用就是共用同一份。点一行改成员和分钟数，长按可以并到另一个额度或删掉。未绑定时段按全天计时，放进时段后冻结时段优先；时段内直接冻结，额度不会覆盖冻结时段，今日额度	A row is one quota: one app means its own allowance, several apps share it. Tap a row to change members and minutes; long-press to merge it into another quota or delete it. Unbound quotas count all day; once placed in a window the freeze window takes priority: the app is frozen inside it and a quota cannot override it. Today's quota
+加入时段后冻结时段优先，时段内直接冻结，时间限额不会覆盖冻结时段；未放入时段则全天累计。使用量按今天已有前台记录计算。学习联动和禁忌惩罚仍独立生效。	Once placed in a window the freeze window takes priority: the app is frozen inside it and the time quota cannot override it. Outside a window the quota counts all day. Usage is calculated from today's foreground records. Study linkage and taboo penalties still apply separately.

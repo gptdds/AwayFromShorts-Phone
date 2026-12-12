@@ -52,12 +52,15 @@ public class AppPickerActivity extends ThemedActivity {
     public static final String EXTRA_CANDIDATES = "candidates";
     /** 单选模式：点新的会自动取消旧的。 */
     public static final String EXTRA_SINGLE = "single";
+    /** Optional multi-select cap; zero or absent means unlimited. */
+    public static final String EXTRA_MAX = "max";
 
     private boolean raw;
     private ArrayList<String> preset;
     private Set<String> candidates;
     private String customTitle;
     private boolean single, selectedOnly;
+    private int maxSelected;
     private TextView allChip, pickedChip;
 
     private static final class Entry {
@@ -92,6 +95,7 @@ public class AppPickerActivity extends ThemedActivity {
         preset = raw ? getIntent().getStringArrayListExtra(EXTRA_PRESELECT) : null;
         customTitle = getIntent() == null ? null : getIntent().getStringExtra(EXTRA_TITLE);
         single = getIntent() != null && getIntent().getBooleanExtra(EXTRA_SINGLE, false);
+        maxSelected = getIntent() == null ? 0 : getIntent().getIntExtra(EXTRA_MAX, 0);
         ArrayList<String> only = getIntent() == null ? null : getIntent().getStringArrayListExtra(EXTRA_CANDIDATES);
         candidates = only == null ? null : new HashSet<>(only);
 
@@ -258,6 +262,12 @@ public class AppPickerActivity extends ThemedActivity {
         list.setOnItemClickListener((parent, view, pos, id) -> {
             Entry e = shown.get(pos);
             boolean next = !e.checked;
+            if (next && maxSelected > 0 && checkedCount() >= maxSelected) {
+                android.widget.Toast.makeText(this,
+                        T.f("最多只能选择 %d 个应用", maxSelected),
+                        android.widget.Toast.LENGTH_SHORT).show();
+                return;
+            }
             if (single && next) {
                 for (Entry item : items) item.checked = false;
             }
@@ -415,9 +425,25 @@ public class AppPickerActivity extends ThemedActivity {
     }
 
     private void selectAll(boolean on) {
-        for (Entry e : shown) e.checked = on;
+        int picked = checkedCount();
+        for (Entry e : shown) {
+            if (!on) {
+                e.checked = false;
+                continue;
+            }
+            if (e.checked) continue;
+            if (maxSelected > 0 && picked >= maxSelected) break;
+            e.checked = true;
+            picked++;
+        }
         Collections.sort(items, order());
         applyFilter();
+    }
+
+    private int checkedCount() {
+        int picked = 0;
+        for (Entry e : items) if (e.checked) picked++;
+        return picked + hiddenKept;
     }
 
     private void save() {

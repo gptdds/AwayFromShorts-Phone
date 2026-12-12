@@ -30,6 +30,28 @@ public final class FreezeSlotTest {
         check(!rules.get("critical").gate && rules.get("normal").gate, "grouping does not mutate app exemptions");
         java.util.Calendar monday = java.util.Calendar.getInstance(); monday.clear(); monday.set(2026, 9, 19);
         check(Arrays.deepEquals(FreezeSlotStore.frozenSegments(night, monday), new int[][]{{0,360}}), "night interval maps onto the 24-hour rail");
+        Rule sundayOnly = new Rule(1 << 6, new int[][]{{0,0}}, true, true);
+        java.util.Calendar sunday = java.util.Calendar.getInstance(java.util.TimeZone.getTimeZone("Asia/Shanghai"));
+        sunday.clear(); sunday.set(2026, 9, 25, 12, 0);
+        check(Guard.blockReason(sundayOnly, false, false, false, sunday) == 1,
+                "Sunday-only full-day freeze blocks Sunday");
+        check(Guard.blockReason(sundayOnly, false, false, false, monday) == 0,
+                "Sunday-only freeze leaves Monday available");
+        check(!FreezeSlotStore.scheduleKey(sundayOnly).equals(
+                        FreezeSlotStore.scheduleKey(new Rule(127, new int[][]{{0,0}}, true, true))),
+                "Sunday-only schedule stays separate from an every-day schedule");
+        check(new Rule(127, new int[][]{{0,0}}, true, true).freezesAtLeast(
+                        new Rule(63, new int[][]{{0,0}}, true, true)),
+                "adding Sunday tightens an existing week");
+        check(!new Rule(63, new int[][]{{0,0}}, true, true).freezesAtLeast(
+                        new Rule(127, new int[][]{{0,0}}, true, true)),
+                "removing Sunday weakens an existing week");
+        check(new Rule(127, new int[][]{{1320,1380}}, true, true).freezesAtLeast(
+                        new Rule(127, new int[][]{{1320,1440}}, true, true)) == false,
+                "shortening a freeze window is not a tightening change");
+        check(new Rule(127, new int[][]{{1320,1440}}, true, true).freezesAtLeast(
+                        new Rule(127, new int[][]{{1320,1380}}, true, true)),
+                "extending a freeze window is a tightening change");
         Rule crossing = new Rule(127, new int[][]{{1320,120}}, true, true);
         check(Arrays.deepEquals(FreezeSlotStore.frozenSegments(crossing, monday), new int[][]{{0,120},{1320,1440}}), "overnight interval appears at both ends of the rail");
         java.util.Calendar tuesday = (java.util.Calendar)monday.clone(); tuesday.add(java.util.Calendar.DATE,1);

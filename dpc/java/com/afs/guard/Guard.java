@@ -165,9 +165,10 @@ public final class Guard {
      * 钥匙闸门要读使用记录，只能在带 Context 的这一层追加。reason 6 只在这里出现。
      */
     private static int effectiveReason(Context c,String pkg,Rule rule,boolean key,boolean hold,boolean taboo,Calendar now,boolean reward,boolean pardon){
+        // 手机端赦免卡是整张临时放行；热爱券仍只抵扣时段、使用额度和每日限额。
+        if(pardon)return 0;
         int base=effectiveBase(c,pkg,rule,key,hold,taboo,now,reward);
-        // 热爱券和临时赦免都抵扣应用时段、使用额度和每日限额；学习联动、断网、罚时和钥匙门槛仍按原规则。
-        base=rewardAdjustedReason(base,reward||pardon);
+        base=rewardAdjustedReason(base,reward);
         if(base!=0)return base;
         return KeyGate.blocks(c,pkg,now.getTimeInMillis())?6:0;
     }
@@ -175,14 +176,18 @@ public final class Guard {
     static int rewardAdjustedReason(int reason,boolean reward){
         return reward&&(reason==1||reason==4||reason==5)?0:reason;
     }
-    /** Temporary pardon has the same schedule/quota-overlay priority as a love reward. */
+    /** Temporary pardon waives every phone-side app block while the card is active. */
     static int pardonAdjustedReason(int reason,boolean pardon){
-        return rewardAdjustedReason(reason,pardon);
+        return pardon?0:reason;
     }
     private static int effectiveBase(Context c,String pkg,Rule rule,boolean key,boolean hold,boolean taboo,Calendar now,boolean reward){
         boolean quotaPaused=FreezeWeekdayPolicy.pausesQuota(c,now);
         boolean studyPaused=FreezeWeekdayPolicy.pausesStudy(c,now);
         boolean penaltyPaused=FreezeWeekdayPolicy.pausesPenalty(c,now);
+        boolean scheduleDisabled=FreezeWeekdayPolicy.pausesSchedule(c,now);
+        // 冻结时段优先于时间限额：应用同时在冻结时段内时，先按基础时段冻结，
+        // 不再让“还有剩余额度”把它放行。奖励/赦免仍可整体抵扣这段时间。
+        if(!scheduleDisabled&&!reward&&blocked(rule,now))return 1;
         if(DailyQuotaStore.exceeded(c,pkg))return 5;
         key=key||!rule.gate;
         // 使用限额默认参与学习联动：即使应用只设了额度、没有冻结时段，
@@ -193,7 +198,6 @@ public final class Guard {
         hold=gateHold||quotaHold;
         taboo=!penaltyPaused&&PenaltyStore.holding(c,pkg,now.getTimeInMillis());
         boolean checkin=!penaltyPaused&&PenaltyStore.checkinHolding(c,pkg,now.getTimeInMillis());
-        boolean scheduleDisabled=FreezeWeekdayPolicy.pausesSchedule(c,now);
         if(AppUsageQuota.minutes(c,pkg)==0&&!DailyQuotaStore.hasAllowance(c,pkg))return blockReason(rule,key,hold,taboo,checkin,now,reward,scheduleDisabled);
         int base=blockReason(FreezeSlotStore.withoutSchedule(),key,hold,taboo,checkin,now,false);
         if(base!=0)return base;
@@ -338,9 +342,8 @@ public final class Guard {
         if (RuleStore.isFresh(ctx, pkg)) {
             return false;
         }
-        if(DailyQuotaStore.hasAllowance(ctx,pkg))return DailyQuotaStore.exceeded(ctx,pkg)||AppUsageQuota.exceeded(ctx,pkg,RuleStore.get(ctx,pkg),GuardClock.now(ctx).getTimeInMillis());
-        if(AppUsageQuota.minutes(ctx,pkg)>0)return AppUsageQuota.exceeded(ctx,pkg,RuleStore.get(ctx,pkg),GuardClock.now(ctx).getTimeInMillis());
-        return !inWindowNow(ctx, pkg);
+        // 与真实拦截口径一致：冻结时段优先，再看额度和其它联动。
+        return blockReasonNow(ctx, pkg) != 0;
     }
 
     /**
@@ -358,9 +361,20 @@ public final class Guard {
         if (!MasterSwitch.enabled(ctx)) return true;
         Calendar now = GuardClock.now(ctx);
         boolean scheduleDisabled=FreezeWeekdayPolicy.pausesSchedule(ctx,now);
+        boolean reward=false;
+        try { reward=CardStore.rewardUntil(ctx,now.getTimeInMillis())>0; }
+        catch (RuntimeException ignored) { }
+        TemporaryPardon.Window dayPardon=TemporaryPardon.dayWindow(ctx);
+        TemporaryPardon.Window hourPardon=TemporaryPardon.window(ctx);
         for (Map.Entry<String,Rule> entry : enforcedRules(ctx).entrySet()) {
-            if(DailyQuotaStore.exceeded(ctx,entry.getKey()))continue;
             Rule r=entry.getValue();
+            boolean pardon=TemporaryPardon.active(dayPardon,now.getTimeInMillis())
+                    || (TemporaryPardon.covers(hourPardon,entry.getKey())
+                    && TemporaryPardon.active(hourPardon,now.getTimeInMillis()));
+            if(pardon)return true;
+            if(DailyQuotaStore.exceeded(ctx,entry.getKey()))continue;
+            // 冻结时段优先于时间限额，奖励/赦免仍按原规则抵扣。
+            if(!scheduleDisabled&&!reward&&!pardon&&blocked(r,now))continue;
             if ((DailyQuotaStore.hasAllowance(ctx,entry.getKey())||scheduleDisabled||r.inWindow(now)||AppUsageQuota.minutes(ctx,entry.getKey())>0)&&!AppUsageQuota.exceeded(ctx,entry.getKey(),r,now.getTimeInMillis())) {
                 return true;
             }
@@ -519,6 +533,7 @@ public final class Guard {
 
         ComponentName a = admin(ctx);
         applyRestrictions(ctx, d, a, masterOn);
+        clearStaleUninstallBlocks(ctx, d, a);
 
         java.util.Set<String> scheduled=RuleStore.packages(ctx);
         Map<String, Rule> rules = masterOn
@@ -546,12 +561,30 @@ public final class Guard {
         catch(RuntimeException error){Log.w(TAG,"reward accounting: "+error.getClass().getSimpleName());}
         boolean pardonActive=false;
         boolean anyBlocked = false;
+        java.util.List<String> releaseBatch = new java.util.ArrayList<>();
         for (Map.Entry<String, Rule> entry : rules.entrySet()) {
             boolean pardon=TemporaryPardon.active(ctx,entry.getKey(),now.getTimeInMillis());
             pardonActive=pardonActive||pardon;
             if (effectiveReason(ctx,entry.getKey(),entry.getValue(),keys.contains(entry.getKey()),gateHold,taboo,now,reward,pardon)!=0) {
                 anyBlocked = true;
-                break;
+            } else if (masterOn) {
+                try {
+                    if (d.isPackageSuspended(a,entry.getKey())) releaseBatch.add(entry.getKey());
+                } catch (Throwable ignored) {
+                }
+            }
+        }
+        // 额度日重置会同时放开十几个应用。逐个 setPackagesSuspended 会让 OPPO 连续
+        // 刷新包状态，把前台应用（常见是 Google Play）顶回桌面；合并成一次系统调用。
+        if (releaseBatch.size() > 1) {
+            try {
+                String[] refused = setSuspended(d, a,
+                        releaseBatch.toArray(new String[0]), false);
+                Log.i(TAG, "batch release " + releaseBatch.size()
+                        + (refused == null || refused.length == 0
+                        ? "" : " refused=" + refused.length));
+            } catch (Throwable error) {
+                Log.w(TAG, "batch release failed: " + error.getClass().getSimpleName());
             }
         }
 
@@ -582,10 +615,18 @@ public final class Guard {
             for (String p : RuleStore.applied(ctx)) {
                 if (!rules.containsKey(p)) {
                     try {
-                        String[] failed = setSuspended(d, a, new String[] { p }, false);
-                        hide(d, a, p, false);   // 用隐藏顶过冻结的，移出列表时必须恢复显示
-                        setUninstall(d, a, p, false);
-                        if (failed != null && failed.length > 0 || d.isApplicationHidden(a,p)) failure = p + " · 移出后未完整解冻";
+                        boolean suspended = false;
+                        boolean hidden = false;
+                        try { suspended = d.isPackageSuspended(a, p); } catch (Throwable ignored) { }
+                        try { hidden = d.isApplicationHidden(a, p); } catch (Throwable ignored) { }
+                        boolean refused = false;
+                        if (suspended) {
+                            String[] failed = setSuspended(d, a, new String[] { p }, false);
+                            refused = failed != null && failed.length > 0;
+                        }
+                        if (hidden) hide(d, a, p, false);   // 用隐藏顶过冻结的，移出列表时必须恢复显示
+                        clearUninstallIfBlocked(d, a, p);
+                        if (refused || d.isApplicationHidden(a,p)) failure = p + " · 移出后未完整解冻";
                     } catch (Throwable error) {
                         failure = p + " · 移出解冻失败 · " + error.getClass().getSimpleName();
                     }
@@ -606,7 +647,7 @@ public final class Guard {
             pardonActive=pardonActive||pardon;
             boolean block = effectiveReason(ctx,pkg,r,keys.contains(pkg),gateHold,taboo,now,reward,pardon)!=0;
             // 清掉旧版本可能留下的禁止卸载策略；冻结不等于禁止用户卸载。
-            try { setUninstall(d, a, pkg, false); } catch (Throwable ignored) { }
+            clearUninstallIfBlocked(d, a, pkg);
             String state;
             boolean beforeBlocked = false;
             boolean afterBlocked = false;
@@ -691,7 +732,7 @@ public final class Guard {
                 : T.s("总开关已关闭 · 已解除冻结和临时限制"))
                 + (gateHold ? T.s("（学习闸门生效中）") : "")
                 + (reward?T.s(" · 热爱奖励减免中"):"")
-                + (pardonActive?T.s(" · 临时赦免中"):"") + "\n";
+                + (pardonActive?T.s(" · 赦免卡生效中"):"") + "\n";
         String result = head + sb.toString();
         android.content.SharedPreferences.Editor status = ctx.getSharedPreferences("afs_status", Context.MODE_PRIVATE).edit()
                 .putString("last_result", result)
@@ -735,6 +776,7 @@ public final class Guard {
         } catch (Throwable error) {
             Log.w(TAG, "scan suspended packages failed: " + error.getClass().getSimpleName());
         }
+        java.util.List<String> release = new java.util.ArrayList<>();
         for (String pkg : packages) {
             try {
                 boolean suspended = false;
@@ -744,10 +786,18 @@ public final class Guard {
                 // 只处理真的还挂着的包。无差别重复解冻/取消隐藏会让 OPPO 刷新包状态，
                 // 前台 Google Play 商店会被顶回桌面（用户看到的“商店跳到桌面”）。
                 if (!suspended && !hidden) continue;
-                if (suspended) setSuspended(d, a, new String[] { pkg }, false);
+                if (suspended) release.add(pkg);
                 if (hidden) hide(d, a, pkg, false);
             } catch (Throwable error) {
                 Log.w(TAG, "release " + pkg + " failed: " + error.getClass().getSimpleName());
+            }
+        }
+        // 一次批量解冻，减少 OPPO 连续刷新包状态把前台应用顶回桌面。
+        if (!release.isEmpty()) {
+            try {
+                setSuspended(d, a, release.toArray(new String[0]), false);
+            } catch (Throwable error) {
+                Log.w(TAG, "release batch failed: " + error.getClass().getSimpleName());
             }
         }
     }
@@ -784,6 +834,86 @@ public final class Guard {
     }
     private static void setUninstall(DevicePolicyManager d, ComponentName a, String pkg, boolean value) {
         synchronized (POLICY_LOCK) { d.setUninstallBlocked(a,pkg,value); }
+    }
+    /**
+     * 只在确实还禁止卸载时才写一次策略。
+     *
+     * 每次 apply 都无差别 setUninstallBlocked(false) 会让 OPPO 刷新包状态：
+     * 用户正停在前台的 Google Play 商店会被顶回桌面（用热爱券 / 关闭总开关后都见过）。
+     */
+    private static void clearUninstallIfBlocked(DevicePolicyManager d, ComponentName a, String pkg) {
+        try {
+            if (d.isUninstallBlocked(a, pkg)) setUninstall(d, a, pkg, false);
+        } catch (Throwable ignored) {
+        }
+    }
+
+    /**
+     * 桌面长按卸载前只解挂这一个应用，并在取消卸载后重新套用规则。
+     *
+     * OPPO 桌面遇到 setPackagesSuspended(true) 的图标时不会给出卸载入口。这里由
+     * 无障碍长按事件先把目标包临时放行，立刻交给系统 PackageInstaller；其它应用
+     * 仍保持原冻结状态，不进入全局解冻。
+     */
+    static boolean prepareUninstallTarget(Context ctx, String pkg) {
+        if (pkg == null || pkg.equals(ctx.getPackageName())) return false;
+        if (!enforcedRules(ctx).containsKey(pkg)) return false;
+        DevicePolicyManager d = dpm(ctx);
+        ComponentName a = admin(ctx);
+        if (d == null || a == null) return false;
+        try {
+            String[] failed = setSuspended(d, a, new String[] { pkg }, false);
+            if (failed != null && failed.length > 0) return false;
+            if (d.isApplicationHidden(a, pkg)) hide(d, a, pkg, false);
+            clearUninstallIfBlocked(d, a, pkg);
+            return true;
+        } catch (Throwable error) {
+            Log.w(TAG, "prepare uninstall failed: " + error.getClass().getSimpleName());
+            return false;
+        }
+    }
+
+    /** 桌面图标文字对应的唯一受管包；同名的多个应用宁可不处理，避免误删。 */
+    static String managedPackageForLabel(Context ctx, String label) {
+        if (label == null || label.trim().isEmpty()) return null;
+        String wanted = label.trim();
+        String found = null;
+        for (String pkg : enforcedRules(ctx).keySet()) {
+            if (pkg.equals(ctx.getPackageName())) continue;
+            String name = labelOf(ctx.getPackageManager(), pkg).trim();
+            if (!name.equalsIgnoreCase(wanted)) continue;
+            if (found != null && !found.equals(pkg)) return null;
+            found = pkg;
+        }
+        return found;
+    }
+
+    /**
+     * 旧版本给被管理应用写过 setUninstallBlocked(true)；包后来不在规则里时没人再清。
+     * 一次性扫一遍已安装包，把第三方应用的禁止卸载策略全部撤掉，只保留本应用防卸载。
+     */
+    private static void clearStaleUninstallBlocks(Context ctx, DevicePolicyManager d, ComponentName a) {
+        android.content.SharedPreferences sp = ctx.getSharedPreferences("afs_status", Context.MODE_PRIVATE);
+        if (sp.getBoolean("uninstall_clear_v2", false)) return;
+        int cleared = 0;
+        try {
+            for (PackageInfo info : ctx.getPackageManager().getInstalledPackages(0)) {
+                String pkg = info == null ? null : info.packageName;
+                if (pkg == null || pkg.equals(ctx.getPackageName())) continue;
+                try {
+                    if (d.isUninstallBlocked(a, pkg)) {
+                        setUninstall(d, a, pkg, false);
+                        cleared++;
+                    }
+                } catch (Throwable ignored) {
+                }
+            }
+        } catch (Throwable error) {
+            Log.w(TAG, "uninstall block sweep failed: " + error.getClass().getSimpleName());
+            return;
+        }
+        sp.edit().putBoolean("uninstall_clear_v2", true).apply();
+        if (cleared > 0) Log.i(TAG, "cleared stale uninstall blocks: " + cleared);
     }
     private static void applyRestrictions(Context ctx, DevicePolicyManager d, ComponentName a,
                                           boolean masterOn) {
@@ -825,7 +955,11 @@ public final class Guard {
                 catch (RuntimeException e) { Log.e(TAG, "Cannot enforce automatic time", e); }
             }
         }
-        add(d, a, BLOCK_UNINSTALL_ALL ? UserManager.DISALLOW_UNINSTALL_APPS : null);
+        if (BLOCK_UNINSTALL_ALL) {
+            add(d, a, UserManager.DISALLOW_UNINSTALL_APPS);
+        } else {
+            clear(d, a, UserManager.DISALLOW_UNINSTALL_APPS);
+        }
         try {
             d.setUninstallBlocked(a, ctx.getPackageName(), true);
         } catch (Throwable ignored) {

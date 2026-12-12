@@ -107,6 +107,8 @@ public class CheckinActivity extends ThemedActivity {
     private static final int RC_LOVE_PHOTO = 46;
     private static final int RC_LOVE_PICK = 47;
     private static final int RC_LOVE_MEDIA_READ = 48;
+    private static final String LOVE_PENDING = "afs_love_pending";
+    private static final long LOVE_PENDING_TTL_MS = 30L * 60L * 1000L;
     private static final int LOVE_SOURCE_CARD = 1;
     private static final int LOVE_SOURCE_DONE = 2;
 
@@ -294,6 +296,7 @@ public class CheckinActivity extends ThemedActivity {
             pendingLoveTarget=pendingTarget==null?null:Uri.parse(pendingTarget);
             busy=pendingLoveId!=null&&pendingLovePhoto!=null;
         }
+        if(pendingLoveId==null)restorePendingLovePhoto();
         if (b == null && !DockPages.isEnabled(this, DockPages.CHECKIN)
                 && Intent.ACTION_MAIN.equals(getIntent().getAction())
                 && getIntent().getCategories() != null
@@ -2178,15 +2181,6 @@ public class CheckinActivity extends ThemedActivity {
             if (ids.isEmpty()) return;
             final boolean claimed = data.earnedToday(this, System.currentTimeMillis());
             final boolean full = data.ticketLimitReached();
-            TextView entry = new TextView(this);
-            entry.setText(claimed ? T.s("今天的热爱已领取") : full ? T.s("热爱券已满 3 张") : T.s("＋ 添加热爱卡"));
-            entry.setTextColor(claimed || full ? text2C : look.accent());
-            entry.setTextSize(15);
-            entry.setGravity(Gravity.CENTER);
-            entry.setPadding(dp(24), dp(16), dp(24), dp(16));
-            GradientDrawable bg = round(cardBg, dp(10));
-            bg.setStroke(dp(1), lineC);
-            entry.setBackground(bg);
             FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(
                     ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
             lp.gravity = Gravity.CENTER;
@@ -2210,12 +2204,21 @@ public class CheckinActivity extends ThemedActivity {
             date.setText(new java.text.SimpleDateFormat(T.s("M月d日 EEEE"),java.util.Locale.getDefault()).format(new java.util.Date()));
             date.setTextSize(13);date.setTextColor(text2C);date.setPadding(0,dp(8),0,dp(24));
             empty.addView(date);
-            empty.addView(entry);
+            // 满 3 张后完成页不再提供领取入口，只保留完成状态。
+            if (!full) {
+                TextView entry = new TextView(this);
+                entry.setText(claimed ? T.s("今天的热爱已领取") : T.s("＋ 添加热爱卡"));
+                entry.setTextColor(claimed ? text2C : look.accent());
+                entry.setTextSize(15);
+                entry.setGravity(Gravity.CENTER);
+                entry.setPadding(dp(24), dp(16), dp(24), dp(16));
+                GradientDrawable bg = round(cardBg, dp(10));
+                bg.setStroke(dp(1), lineC);
+                entry.setBackground(bg);
+                empty.addView(entry);
+                entry.setOnClickListener(v -> chooseLove(ids, labels, claimed));
+            }
             stage.addView(empty, lp);
-            entry.setOnClickListener(v -> {
-                if (full) { toast(T.s("热爱券最多累计 3 张，先用掉一张再领")); return; }
-                chooseLove(ids, labels, claimed);
-            });
         } catch (RuntimeException ignored) {
         }
     }
@@ -2245,39 +2248,52 @@ public class CheckinActivity extends ThemedActivity {
         File photo=new File(dir,java.util.UUID.randomUUID().toString()+".jpg");
         try{if(!photo.createNewFile())throw new java.io.IOException();}
         catch(Exception error){toast(T.s("照片文件无法创建，请重试"));return;}
-        Uri target=LovePhotoProvider.uri(this,photo);
-        // 部分相机只肯写 MediaStore 的 content://，写不进应用自己的 provider，
-        // 结果就是 0 字节或半截 JPEG。能建 MediaStore 临时项时优先用它。
-        Uri media=createCaptureTarget(photo.getName());
-        if(media!=null)target=media;
-        Intent camera=new Intent(MediaStore.ACTION_IMAGE_CAPTURE);
-        camera.putExtra(MediaStore.EXTRA_OUTPUT,target);
-        camera.setClipData(android.content.ClipData.newRawUri("love-photo",target));
-        camera.addFlags(Intent.FLAG_GRANT_WRITE_URI_PERMISSION|Intent.FLAG_GRANT_READ_URI_PERMISSION);
-        try{
-            android.content.pm.ResolveInfo ri=getPackageManager().resolveActivity(
-                    camera,android.content.pm.PackageManager.MATCH_DEFAULT_ONLY);
-            if(ri!=null&&ri.activityInfo!=null){
-                grantUriPermission(ri.activityInfo.packageName,target,
-                        Intent.FLAG_GRANT_WRITE_URI_PERMISSION|Intent.FLAG_GRANT_READ_URI_PERMISSION);
-                android.util.Log.i(Guard.TAG,"love camera: "+ri.activityInfo.packageName
-                        +" target="+(media!=null?"media":"provider"));
-            }
-        }catch(RuntimeException ignored){}
+        // ColorOS 相机不往 EXTRA_OUTPUT 写字节（真机实测返回 0 字节），改用内置 Camera2 拍照页。
+        Intent camera=new Intent(this,LoveCameraActivity.class);
+        camera.putExtra(LoveCameraActivity.EXTRA_OUT,photo.getAbsolutePath());
         pendingLoveId=id;pendingLoveSource=source;pendingLovePhoto=photo;
-        pendingLoveTarget=target;pendingLoveCaptureAt=System.currentTimeMillis()/1000L;busy=true;
+        pendingLoveTarget=null;pendingLoveCaptureAt=System.currentTimeMillis()/1000L;busy=true;
+        savePendingLovePhoto();
         LoveCaptureService.hold(this);
         try{startActivityForResult(camera,RC_LOVE_PHOTO);}
         catch(ActivityNotFoundException error){
-            clearPendingLovePhoto();photo.delete();deleteCaptureTarget(target);busy=false;
+            clearPendingLovePhoto();photo.delete();busy=false;
             LoveCaptureService.release(this);
             toast(T.s("没有可用的相机，无法领取热爱券"));
         }
         catch(RuntimeException error){
-            clearPendingLovePhoto();photo.delete();deleteCaptureTarget(target);busy=false;
+            clearPendingLovePhoto();photo.delete();busy=false;
             LoveCaptureService.release(this);
             toast(T.s("相机无法打开，请重试"));
         }
+    }
+
+    /** 相机常把拍摄交给另一个 Activity，逐个授权，不能只认 resolveActivity 的第一个。 */
+    private void grantLoveCaptureTarget(Intent camera,Uri target){
+        int flags=Intent.FLAG_GRANT_WRITE_URI_PERMISSION|Intent.FLAG_GRANT_READ_URI_PERMISSION;
+        int granted=0;
+        try{
+            java.util.List<android.content.pm.ResolveInfo> handlers=
+                    getPackageManager().queryIntentActivities(camera,
+                            android.content.pm.PackageManager.MATCH_DEFAULT_ONLY);
+            for(android.content.pm.ResolveInfo handler:handlers){
+                if(handler.activityInfo==null)continue;
+                try{
+                    grantUriPermission(handler.activityInfo.packageName,target,flags);
+                    granted++;
+                    android.util.Log.w(Guard.TAG,"love camera grant: "
+                            +handler.activityInfo.packageName+" target=provider");
+                }catch(RuntimeException error){
+                    android.util.Log.w(Guard.TAG,"love camera grant failed: "
+                            +handler.activityInfo.packageName+" "
+                            +error.getClass().getSimpleName());
+                }
+            }
+        }catch(RuntimeException error){
+            android.util.Log.w(Guard.TAG,"love camera query failed: "
+                    +error.getClass().getSimpleName());
+        }
+        if(granted==0)android.util.Log.w(Guard.TAG,"love camera grant: no handler");
     }
 
     /** 读相册权限：兜底要按时间找刚拍的那张。设备所有者直接代授，否则走系统弹窗。 */
@@ -2339,13 +2355,13 @@ public class CheckinActivity extends ThemedActivity {
 
     /**
      * 等相机把图写完再校验。OEM 相机经常先回 RESULT_OK 再在后台写盘，
-     * 立刻读会拿到 0 字节；最多等 1.5 秒，仍失败就直接从相机给的 Uri 导入。
+     * 立刻读会拿到 0 字节；最多等 8 秒，仍失败就直接从相机给的 Uri 导入。
      */
     private String awaitLovePhoto(File photo,Uri target){
         boolean external=target!=null
                 &&!LovePhotoProvider.AUTHORITY.equals(target.getAuthority());
         if(photo==null)return external?importLovePhoto(target):null;
-        for(int attempt=0;attempt<10;attempt++){
+        for(int attempt=0;attempt<40;attempt++){
             if(external){
                 if(LovePhotoProvider.decodable(getContentResolver(),target)){
                     try{LovePhotoProvider.copy(getContentResolver(),target,photo);}
@@ -2358,23 +2374,102 @@ public class CheckinActivity extends ThemedActivity {
             }else if(LovePhotoProvider.decodable(photo)){
                 return photo.getAbsolutePath();
             }
-            try{Thread.sleep(150L);}
+            try{Thread.sleep(200L);}
             catch(InterruptedException stopped){Thread.currentThread().interrupt();break;}
         }
         if(external){
             String imported=importLovePhoto(target);
             if(imported!=null){photo.delete();return imported;}
         }
-        if(photo.isFile()&&photo.length()>0L){
-            android.util.Log.w(Guard.TAG,"love capture invalid: bytes="+photo.length()
-                    +" — 相机没有真正写入照片");
-        }
+        android.util.Log.w(Guard.TAG,"love capture invalid: bytes="
+                +(photo.isFile()?photo.length():-1L)
+                +" target="+(external?"media":"provider"));
         return null;
+    }
+
+    /**
+     * 相机返回后在工作线程里收图。相册兜底再等几秒，ColorOS 有时在相机
+     * 退回应用之后才把文件插进 MediaStore；主线程不能为了这件事卡住。
+     */
+    private String resolveLovePhoto(File photo,Uri target,long capturedAt,
+                                    int result,Intent data){
+        String photoPath=null;
+        if(photo!=null)photoPath=awaitLovePhoto(photo,target);
+        boolean external=target!=null
+                &&!LovePhotoProvider.AUTHORITY.equals(target.getAuthority());
+        if(external){
+            if(photoPath!=null)deleteCaptureTarget(target);
+            else finalizeCaptureTarget(target);
+        }
+        if(photoPath==null&&capturedAt>0L){
+            long since=Math.max(0L,capturedAt-2L);
+            for(int attempt=0;attempt<10&&photoPath==null;attempt++){
+                photoPath=importNewestCameraPhoto(since);
+                if(photoPath!=null)break;
+                try{Thread.sleep(300L);}
+                catch(InterruptedException stopped){
+                    Thread.currentThread().interrupt();break;
+                }
+            }
+        }
+        if(photoPath==null&&data!=null){
+            Bitmap thumbnail=data.getParcelableExtra("data");
+            if(thumbnail!=null){
+                try{photoPath=saveLoveThumbnail(thumbnail);}
+                catch(Exception ignored){photoPath=null;}
+            }
+        }
+        return photoPath;
     }
 
     private void clearPendingLovePhoto(){
         pendingLoveId=null;pendingLoveSource=0;pendingLovePhoto=null;pendingLoveTarget=null;
         pendingLoveCaptureAt=0L;
+        getSharedPreferences(LOVE_PENDING,0).edit().clear().apply();
+    }
+
+    /** 相机把 App 顶到后台时进程可能被系统回收，待领取的卡 id 不能只放在内存里。 */
+    private void savePendingLovePhoto(){
+        if(pendingLoveId==null||pendingLoveId.isEmpty())return;
+        getSharedPreferences(LOVE_PENDING,0).edit()
+                .putString("id",pendingLoveId)
+                .putInt("source",pendingLoveSource)
+                .putString("file",pendingLovePhoto==null?null:pendingLovePhoto.getAbsolutePath())
+                .putString("target",pendingLoveTarget==null?null:pendingLoveTarget.toString())
+                .putLong("at",pendingLoveCaptureAt)
+                .putLong("saved",System.currentTimeMillis())
+                .apply();
+    }
+
+    private void restorePendingLovePhoto(){
+        android.content.SharedPreferences sp=getSharedPreferences(LOVE_PENDING,0);
+        long saved=sp.getLong("saved",0L);
+        if(saved<=0L||System.currentTimeMillis()-saved>LOVE_PENDING_TTL_MS){
+            sp.edit().clear().apply();
+            return;
+        }
+        String id=sp.getString("id",null);
+        String path=sp.getString("file",null);
+        File photo=path==null?null:new File(path);
+        if(photo!=null&&!photo.isFile())photo=null;
+        if(id==null||id.isEmpty()){
+            sp.edit().clear().apply();
+            return;
+        }
+        pendingLoveId=id;
+        pendingLoveSource=sp.getInt("source",0);
+        pendingLovePhoto=photo;
+        String target=sp.getString("target",null);
+        pendingLoveTarget=target==null?null:Uri.parse(target);
+        pendingLoveCaptureAt=sp.getLong("at",0L);
+        // 只有相机占位文件还在时才需要锁住“领取”按钮；相册兜底阶段照片为空，
+        // 仍要保留 id，否则进程回收后重选相册会报“热爱卡数据已失效”。
+        busy=photo!=null;
+        final String watchdog=id;
+        if(busy)ui.postDelayed(()->{
+            // 看门狗只解除按钮锁，绝不丢待领取的卡 id：相机可能还停在前台。
+            if(watchdog.equals(pendingLoveId))busy=false;
+        },20000L);
     }
 
     /**
@@ -2385,25 +2480,28 @@ public class CheckinActivity extends ThemedActivity {
         android.database.Cursor cursor=null;
         try{
             cursor=getContentResolver().query(MediaStore.Images.Media.EXTERNAL_CONTENT_URI,
-                    new String[]{MediaStore.Images.Media._ID},
-                    MediaStore.Images.Media.DATE_ADDED+" >= ?",
+                    new String[]{MediaStore.Images.Media._ID,MediaStore.Images.Media.SIZE},
+                    MediaStore.Images.Media.DATE_ADDED+" >= ? AND "
+                            +MediaStore.Images.Media.SIZE+" > 0",
                     new String[]{String.valueOf(sinceSeconds)},
                     MediaStore.Images.Media.DATE_ADDED+" DESC");
             if(cursor!=null&&cursor.moveToFirst()){
                 long rowId=cursor.getLong(0);
+                long bytes=cursor.getLong(1);
                 Uri uri=android.content.ContentUris.withAppendedId(
                         MediaStore.Images.Media.EXTERNAL_CONTENT_URI,rowId);
                 String path=importLovePhoto(uri);
                 if(path!=null){
                     deleteCaptureTarget(uri);
-                    android.util.Log.i(Guard.TAG,
-                            "love capture fallback: imported gallery image");
+                    android.util.Log.w(Guard.TAG,
+                            "love capture fallback: imported gallery image bytes="+bytes);
                     return path;
                 }
             }
         }catch(Throwable error){
             android.util.Log.w(Guard.TAG,"love gallery fallback failed: "
-                    +error.getClass().getSimpleName());
+                    +error.getClass().getSimpleName()
+                    +" since="+sinceSeconds);
         }finally{
             if(cursor!=null)try{cursor.close();}catch(RuntimeException ignored){}
         }
@@ -2425,6 +2523,7 @@ public class CheckinActivity extends ThemedActivity {
     private void offerLoveFallback(String id,int source){
         if(id==null||id.isEmpty()){toast(T.s("热爱卡数据已失效"));return;}
         pendingLoveId=id;pendingLoveSource=source;
+        savePendingLovePhoto();
         ThemeStore.dialog(this)
                 .setTitle(T.s("相机里没有拿到照片"))
                 .setMessage(T.s("可以重拍，或从相册选一张照片。"))
@@ -4268,53 +4367,39 @@ public class CheckinActivity extends ThemedActivity {
     protected void onActivityResult(int req, int res, Intent data) {
         super.onActivityResult(req, res, data);
         if(req==RC_LOVE_PHOTO){
-            String id=pendingLoveId;int source=pendingLoveSource;File photo=pendingLovePhoto;
-            Uri target=pendingLoveTarget;long capturedAt=pendingLoveCaptureAt;
+            final String id=pendingLoveId;final int source=pendingLoveSource;
+            final File photo=pendingLovePhoto;final Uri target=pendingLoveTarget;
+            final long capturedAt=pendingLoveCaptureAt;final int result=res;
+            final Intent resultData=data;
             clearPendingLovePhoto();
             LoveCaptureService.release(this);
-            String photoPath=null;
-            if(photo!=null)photoPath=awaitLovePhoto(photo,target);
-            if(target!=null&&!LovePhotoProvider.AUTHORITY.equals(target.getAuthority())){
-                // 成功拷回私有目录后删掉相册临时项；失败时保留并落成正式照片，
-                // 「从相册选」还能把它捡回来 —— 以前这里无条件删除，相机稍微晚一点
-                // 写盘就变成"没有拿到照片"。
-                if(photoPath!=null)deleteCaptureTarget(target);
-                else finalizeCaptureTarget(target);
-            }
-            // 有些相机完全无视 EXTRA_OUTPUT，把图丢进自己的相册目录，
-            // 回传的 data 也是空。这里按拍照开始时间把刚新增的那张捞回来。
-            if(photoPath==null&&capturedAt>0L){
-                long since=Math.max(0L,capturedAt-5L);
-                for(int attempt=0;attempt<3&&photoPath==null;attempt++){
-                    photoPath=importNewestCameraPhoto(since);
-                    if(photoPath!=null)break;
-                    try{Thread.sleep(300L);}
-                    catch(InterruptedException stopped){
-                        Thread.currentThread().interrupt();break;
+            new Thread(()->{
+                final String photoPath=resolveLovePhoto(photo,target,capturedAt,
+                        result,resultData);
+                runOnUiThread(()->{
+                    if(isFinishing()||isDestroyed()){
+                        deleteLovePhoto(photoPath);
+                        if(photo!=null)photo.delete();
+                        return;
                     }
-                }
-            }
-            if(photoPath==null&&data!=null){
-                Bitmap thumbnail=data.getParcelableExtra("data");
-                if(thumbnail!=null){
-                    try{photoPath=saveLoveThumbnail(thumbnail);}
-                    catch(Exception ignored){photoPath=null;}
-                }
-            }
-            if(photoPath!=null){
-                if(photo!=null&&!photoPath.equals(photo.getAbsolutePath()))photo.delete();
-                if(res!=RESULT_OK)android.util.Log.i(Guard.TAG,
-                        "love capture accepted despite result="+res);
-                completeLoveClaim(id,source,photoPath);
-                return;
-            }
-            if(photo!=null)photo.delete();
-            busy=false;
-            android.util.Log.w(Guard.TAG,"love capture empty: result="+res
-                    +" data="+(data==null?"null"
-                    :(data.getParcelableExtra("data")==null?"no-bitmap":"bitmap")));
-            spring();
-            offerLoveFallback(id,source);
+                    if(photoPath!=null){
+                        if(photo!=null&&!photoPath.equals(photo.getAbsolutePath()))
+                            photo.delete();
+                        if(result!=RESULT_OK)android.util.Log.w(Guard.TAG,
+                                "love capture accepted despite result="+result);
+                        completeLoveClaim(id,source,photoPath);
+                        return;
+                    }
+                    if(photo!=null)photo.delete();
+                    busy=false;
+                    android.util.Log.w(Guard.TAG,"love capture empty: result="+result
+                            +" data="+(resultData==null?"null"
+                            :(resultData.getParcelableExtra("data")==null
+                            ?"no-bitmap":"bitmap")));
+                    spring();
+                    offerLoveFallback(id,source);
+                });
+            },"love-photo-result").start();
             return;
         }
         if(req==RC_LOVE_PICK){

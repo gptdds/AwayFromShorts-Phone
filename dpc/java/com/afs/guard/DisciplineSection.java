@@ -80,7 +80,7 @@ final class DisciplineSection {
                     refresh.run();
                 }, CheckinDay.hour(a), CheckinDay.minute(a), true);
         picker.setTitle(T.s("每日重置时间"));
-        picker.setMessage(T.s("每天到这个时刻，打卡、番茄钟、屏幕使用、本地统计和时间限额一起翻到新的一天；已写好的日期不会被改写。"));
+        picker.setMessage(T.s("每天到这个时刻，打卡、番茄钟、屏幕使用和本地统计翻到新的一天；时间额度改为跟随「调整时段」的起点重置。已写好的日期不会被改写。"));
         picker.show();
     }
 

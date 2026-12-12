@@ -58,6 +58,15 @@ public final class TimeWindow {
                 sane(sp(c).getInt(K_START, DEFAULT_START), DEFAULT_START));
     }
 
+    /**
+     * 用户配置的调整时段起点，额度日界跟它走。
+     * 总开关关闭时调整时段会清零，这里也就回到 00:00，与设置页显示一致。
+     */
+    public static int configuredStart(Context c) {
+        if (c == null) return DEFAULT_START;
+        return sane(sp(c).getInt(K_START, DEFAULT_START), DEFAULT_START);
+    }
+
     public static int end(Context c) {
         if (c == null) return DEFAULT_END;
         return effectiveEnd(MasterSwitch.enabled(c), cleared(c),

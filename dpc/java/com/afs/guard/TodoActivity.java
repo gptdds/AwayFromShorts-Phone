@@ -44,6 +44,8 @@ public final class TodoActivity extends ThemedActivity {
     private boolean entrancePlayed;
     private TextView countLabel;
     private TextView notificationStatus;
+    /** 已处理卡片默认收起，只保留「查看更多」入口。 */
+    private boolean resolvedExpanded;
     private String pendingPermissionTodoId;
     private TextView pendingSoundLabel;
     private String[] pendingSoundUri;
@@ -171,6 +173,9 @@ public final class TodoActivity extends ThemedActivity {
         List<TodoStore.Todo> todos = TodoStore.all(this);
         List<TodoStore.Todo> pending = TodoStore.pending(todos);
         List<TodoStore.Todo> resolved = TodoStore.resolved(todos);
+        if (resolved.isEmpty()) {
+            resolvedExpanded = false;
+        }
         listBody.removeAllViews();
         countLabel.setText(T.s("待处理 ") + pending.size() + T.s(" 条 · 已处理 ") + resolved.size() + T.s(" 条"));
 
@@ -192,13 +197,24 @@ public final class TodoActivity extends ThemedActivity {
             listBody.addView(head, headLp);
             TextView label = text(T.s("已处理 · ") + resolved.size(), 13, ui.text2());
             head.addView(label, new LinearLayout.LayoutParams(0, -2, 1f));
+            TextView more = text(resolvedExpanded ? T.s("收起") : T.s("查看更多"), 13, ui.accent());
+            more.setPadding(ui.dp(10), ui.dp(4), ui.dp(10), ui.dp(4));
+            more.setContentDescription(resolvedExpanded
+                    ? T.s("收起已处理待办") : T.s("查看更多已处理待办"));
+            more.setOnClickListener(v -> {
+                resolvedExpanded = !resolvedExpanded;
+                refreshList();
+            });
+            head.addView(more);
             TextView clear = text(T.s("清空"), 13, ui.accent());
             clear.setPadding(ui.dp(10), ui.dp(4), ui.dp(4), ui.dp(4));
             clear.setOnClickListener(v -> confirmClearResolved());
             head.addView(clear);
 
-            for (TodoStore.Todo todo : resolved) {
-                listBody.addView(todoRow(todo), rowLp());
+            if (resolvedExpanded) {
+                for (TodoStore.Todo todo : resolved) {
+                    listBody.addView(todoRow(todo), rowLp());
+                }
             }
         }
         if (!entrancePlayed) {

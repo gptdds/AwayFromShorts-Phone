@@ -2,6 +2,7 @@ package com.afs.guard;
 
 import java.util.Calendar;
 import java.util.Arrays;
+import java.util.Collections;
 import java.util.LinkedHashSet;
 import java.util.Set;
 
@@ -113,11 +114,51 @@ public final class TemporaryPardonTest {
         check(Guard.pardonAdjustedReason(1, true) == 0, "pardon waives the schedule");
         check(Guard.pardonAdjustedReason(4, true) == 0, "pardon waives app usage quota");
         check(Guard.pardonAdjustedReason(5, true) == 0, "pardon waives daily quota exhaustion");
-        check(Guard.pardonAdjustedReason(2, true) == 2, "pardon never waives study linkage");
-        check(Guard.pardonAdjustedReason(3, true) == 3, "pardon never waives punishment");
-        check(Guard.pardonAdjustedReason(6, true) == 6, "pardon never waives key gates");
+        check(Guard.pardonAdjustedReason(2, true) == 0, "pardon waives study linkage");
+        check(Guard.pardonAdjustedReason(3, true) == 0, "pardon waives punishment");
+        check(Guard.pardonAdjustedReason(6, true) == 0, "pardon waives key gates");
         check(Guard.pardonAdjustedReason(1, false) == 1, "expiry restores schedule freeze");
+        check(TemporaryPardon.HOUR_DURATION_MS == 4L * 60 * 60 * 1000,
+                "hour card lasts four hours");
+        check(TemporaryPardon.DEFAULT_DAY_DURATION_MS == 12L * 60 * 60 * 1000,
+                "day card defaults to twelve hours");
+        check(TemporaryPardon.MAX_DAY_DURATION_MS == 24L * 60 * 60 * 1000,
+                "day card can be stretched to one day");
+        check(TemporaryPardon.MIN_DAY_DURATION_MS == 60_000L,
+                "day card can be shortened to one minute");
+        check(TemporaryPardon.clampDayDuration(0L) == TemporaryPardon.MIN_DAY_DURATION_MS,
+                "invalid short durations clamp to one minute");
+        check(TemporaryPardon.clampDayDuration(48L * 60 * 60 * 1000) == TemporaryPardon.MAX_DAY_DURATION_MS,
+                "invalid long durations clamp to one day");
+        check(TemporaryPardon.durationText(12L * 60 * 60 * 1000).equals("12 小时"),
+                "twelve hours renders as hours");
+        check(TemporaryPardon.durationText(90L * 60 * 1000).equals("1 小时 30 分钟"),
+                "mixed duration renders hours and minutes");
+        check(TemporaryPardon.durationText(45L * 60 * 1000).equals("45 分钟"),
+                "short duration renders minutes");
+        check(TemporaryPardon.MAX_HOUR_APPS == 3, "hour card caps apps at three");
+        check(TemporaryPardon.count(true) == 1, "an available weekly pardon card has quantity one");
+        check(TemporaryPardon.count(false) == 0, "a used weekly pardon card has quantity zero");
+        check("2026-12-05".equals(PenaltyStore.weekKey(
+                        calendar(2026, Calendar.DECEMBER, 5, 0, 0))),
+                "Saturday midnight starts the shared card week");
+        check("2026-12-05".equals(PenaltyStore.weekKey(
+                        calendar(2026, Calendar.DECEMBER, 11, 23, 59))),
+                "Friday remains in the card week");
+        check("2026-12-12".equals(PenaltyStore.weekKey(
+                        calendar(2026, Calendar.DECEMBER, 12, 0, 0))),
+                "next Saturday starts a fresh card week");
+        TemporaryPardon.Window allDay = new TemporaryPardon.Window(
+                Collections.singleton("*"), monday2300, tuesday0100);
+        check(TemporaryPardon.covers(allDay, "com.example.any"), "day card covers any managed app");
 
         System.out.println("TemporaryPardon: " + checks + " checks passed");
+    }
+
+    private static Calendar calendar(int year, int month, int day, int hour, int minute) {
+        Calendar c = Calendar.getInstance();
+        c.clear();
+        c.set(year, month, day, hour, minute, 0);
+        return c;
     }
 }

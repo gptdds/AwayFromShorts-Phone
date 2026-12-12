@@ -62,16 +62,42 @@ final class PenaltyStore {
     }
 
     private static void resetWeek(Context c,SharedPreferences p,long now){
-        String week=AiAdjustmentStore.weekKey(c,now);
+        String week=weekKey(c,now);
         String saved=p.getString(K_WEEK,"");
         boolean firstRun=!p.getBoolean(K_WEEK_CLEAR_FIX,false);
-        long weekStart=AiAdjustmentStore.weekStartMs(c,now);
+        long weekStart=weekStartMs(c,now);
         if(!weekShouldClear(saved,week,firstRun,now,weekStart)){
             if(firstRun)p.edit().putBoolean(K_WEEK_CLEAR_FIX,true).apply();
             return;
         }
         p.edit().putString(KEY,"{}").putLong("hold_until",0)
                 .putString(K_WEEK,week).putBoolean(K_WEEK_CLEAR_FIX,true).commit();
+    }
+
+    /** The penalty week starts Saturday at 00:00 local time. */
+    static String weekKey(Context c,long now){
+        Calendar clock=GuardClock.now(c);
+        clock.setTimeInMillis(now);
+        return weekKey(clock);
+    }
+
+    static String weekKey(Calendar clock){
+        Calendar c=(Calendar)clock.clone();
+        int offset=(c.get(Calendar.DAY_OF_WEEK)-Calendar.SATURDAY+7)%7;
+        c.add(Calendar.DAY_OF_MONTH,-offset);
+        c.set(Calendar.HOUR_OF_DAY,0);c.set(Calendar.MINUTE,0);
+        c.set(Calendar.SECOND,0);c.set(Calendar.MILLISECOND,0);
+        return new java.text.SimpleDateFormat("yyyy-MM-dd",Locale.US).format(c.getTime());
+    }
+
+    static long weekStartMs(Context c,long now){
+        Calendar clock=GuardClock.now(c);
+        clock.setTimeInMillis(now);
+        int offset=(clock.get(Calendar.DAY_OF_WEEK)-Calendar.SATURDAY+7)%7;
+        clock.add(Calendar.DAY_OF_MONTH,-offset);
+        clock.set(Calendar.HOUR_OF_DAY,0);clock.set(Calendar.MINUTE,0);
+        clock.set(Calendar.SECOND,0);clock.set(Calendar.MILLISECOND,0);
+        return clock.getTimeInMillis();
     }
     private static void append(Context c,JSONObject entries,long amount,long now,int src){for(Map.Entry<String,Rule> rule:RuleStore.all(c).entrySet()){appendRule(entries,rule.getKey(),rule.getValue(),amount,now,src);}}
     /**

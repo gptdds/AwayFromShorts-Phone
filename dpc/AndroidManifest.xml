@@ -53,6 +53,9 @@
     <uses-permission
         android:name="android.permission.READ_EXTERNAL_STORAGE"
         android:maxSdkVersion="32" />
+    <!-- 热爱卡改用内置 Camera2 拍照，不再依赖系统相机的 EXTRA_OUTPUT。 -->
+    <uses-permission android:name="android.permission.CAMERA" />
+    <uses-feature android:name="android.hardware.camera" android:required="false" />
     <uses-permission android:name="android.permission.WAKE_LOCK" />
     <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
 
@@ -191,6 +194,12 @@
             android:label="冻结应用" />
 
         <activity
+            android:name=".DesktopUninstallActivity"
+            android:exported="false"
+            android:excludeFromRecents="true"
+            android:theme="@android:style/Theme.Translucent.NoTitleBar" />
+
+        <activity
             android:name=".StatusActivity"
             android:exported="false"
             android:label="运行状态" />
@@ -272,6 +281,8 @@
         </receiver>
 
         <activity android:name=".MemoSketchActivity" android:exported="false" android:label="涂鸦" />
+        <activity android:name=".LoveCameraActivity" android:exported="false"
+            android:theme="@android:style/Theme.Material.NoActionBar" />
         <provider android:name=".MemoFileProvider" android:authorities="com.afs.guard.memo.files" android:exported="false" android:grantUriPermissions="true" />
         <provider android:name=".LovePhotoProvider" android:authorities="com.afs.guard.love.files" android:exported="false" android:grantUriPermissions="true" />
     <provider

@@ -24,27 +24,16 @@ public final class Ui {
     public static final String SP = "afs_ui";
     public static final String K_THEME = "theme";     // dark | light | auto
 
-    /* ---------- 深色（默认） ---------- */
-    public static final int D_BG = 0xFF090B0F;
-    public static final int D_SURFACE = 0xFF171A20;
-    public static final int D_SURFACE2 = 0xFF20242C;
-    public static final int D_LINE = 0xFF2B3039;
-    public static final int D_TEXT = 0xFFF7F9FC;
-    public static final int D_TEXT2 = 0xFFAEB6C2;
-    public static final int D_TEXT3 = 0xFF737D8B;
-
-    /* ---------- 浅色 ---------- */
-    public static final int L_BG = 0xFFF4F7FA;
-    public static final int L_SURFACE = 0xFFFFFFFF;
-    public static final int L_SURFACE2 = 0xFFEEF2F6;
-    public static final int L_LINE = 0xFFE1E6EC;
+    /*
+     * 页面配色已经全部走 StyleMood / PaperDesign（按风格 + 深浅取色），
+     * 这里不再保留整套深/浅色阶。原来那组 D_ 前缀和 L_ 前缀的常量在 StyleMood
+     * 接管后就没人引用了，已删除；只留冻结板时段编辑对话框还在用的两个浅色文字色。
+     */
     public static final int L_TEXT = 0xFF111418;
     public static final int L_TEXT2 = 0xFF5C6570;
-    public static final int L_TEXT3 = 0xFF9099A5;
 
     /* ---------- 强调色（两套主题共用） ---------- */
     public static final int BLUE = 0xFF246BFD;      // Figma 视觉系统主色
-    public static final int BLUE_DIM = 0xFF1F4FB0;
     public static final int TEAL = 0xFF12A594;
     public static final int GREEN = 0xFF2FA36B;
     public static final int RUST = 0xFFB4573F;
@@ -502,6 +491,61 @@ public final class Ui {
         tv.setLayoutParams(new LinearLayout.LayoutParams(dp(34), dp(34)));
         PressFeedback.icon(tv);
         return tv;
+    }
+
+    /**
+     * 把小控件的点击热区扩到至少 48dp，不改它的视觉尺寸。
+     *
+     * iconButton 只有 34~44dp，低于无障碍推荐的 48dp；直接放大视觉尺寸会动到调过的
+     * 版式（顶栏高度、卡片内边距），所以走 TouchDelegate：ancestor 收到热区内的触摸时
+     * 转交给 child。
+     *
+     * ancestor 要选一个四周有余量的容器 —— 挂在直接父容器上没用：父容器本身就那么高，
+     * 纵向多出来的热区落在容器外，永远收不到触摸。热区要等布局完成才知道 child 的
+     * 位置，所以挂在 OnGlobalLayoutListener 上，量到一次就摘掉。
+     *
+     * 注意：一个容器只能有一个 TouchDelegate，本方法会覆盖它上面已有的。热区可能盖住
+     * 相邻控件的边缘，只在相邻控件不可点的地方用。热区内的按下会被 child 吃掉，
+     * 在那里起手的滚动手势不会滚动。
+     */
+    public void expandTouchTarget(final ViewGroup ancestor, final View child) {
+        final int min = dp(48);
+        final android.view.ViewTreeObserver observer = ancestor.getViewTreeObserver();
+        observer.addOnGlobalLayoutListener(new android.view.ViewTreeObserver.OnGlobalLayoutListener() {
+            private boolean done;
+
+            @Override
+            public void onGlobalLayout() {
+                if (done) {
+                    return;
+                }
+                android.graphics.Rect hit = new android.graphics.Rect();
+                child.getHitRect(hit);   // 直接父容器坐标系里的矩形
+                if (hit.width() <= 0 || hit.height() <= 0) {
+                    return;              // 还没量到，下一次 layout 再来
+                }
+                done = true;
+                if (observer.isAlive()) {
+                    observer.removeOnGlobalLayoutListener(this);
+                }
+                int extra = (min - Math.min(hit.width(), hit.height())) / 2;
+                if (extra <= 0) {
+                    return;
+                }
+                // 逐层向上平移到 ancestor 的坐标系。
+                android.view.ViewParent up = child.getParent();
+                while (up instanceof View && up != ancestor) {
+                    View group = (View) up;
+                    hit.offset(group.getLeft() - group.getScrollX(), group.getTop() - group.getScrollY());
+                    up = group.getParent();
+                }
+                if (up != ancestor) {
+                    return;              // child 不在 ancestor 里，放弃
+                }
+                hit.inset(-extra, -extra);
+                ancestor.setTouchDelegate(new android.view.TouchDelegate(hit, child));
+            }
+        });
     }
 
     /** 水平分隔线：只在同一张卡里拆行时才用，卡片之间留白足够，不用线。 */

@@ -27,7 +27,7 @@ import java.util.Set;
  *
  * 应用一多，把每个应用都铺在首页就得一直往下滑 —— 那本来是个"黑名单"，
  * 平时不需要看。所以这里只留状态和几个动作，
- * 黑名单和每条时段都在 {@link AppListActivity} 里，一行一个。
+ * 黑名单和每条时段都在 {@link FreezeBoardActivity} 里，一行一个。
  *
  * 打卡页 {@link CheckinActivity} 并进来了（原来是两个 App）：
  * 学习目标和"到点冻结"本来就是同一件事的两面，分开放反而要多装一个图标。

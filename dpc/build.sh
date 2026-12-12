@@ -79,7 +79,7 @@ fi
 if [ "${AFS_PLUGIN_TEST_MODE:-0}" = "1" ]; then PLUGIN_TEST_MODE=true; fi
 PLUGIN_STATS_LEGACY=false
 if [ "${AFS_STATS_LEGACY:-0}" = "1" ]; then PLUGIN_STATS_LEGACY=true; fi
-VERSION_NAME="${AFS_VERSION_NAME:-1.92.6}"
+VERSION_NAME="${AFS_VERSION_NAME:-1.92.109}"
 mkdir -p "$OUT/gen/com/afs/guard"
 cat > "$OUT/gen/com/afs/guard/BuildConfig.java" <<EOF
 package com.afs.guard;
@@ -106,8 +106,8 @@ else
     "$AIDL" -I "$API_AIDL" -o "$OUT/aidlgens" "$f"
   done < <(find "$API_AIDL" -name '*.aidl' -print0)
 fi
-VERSION_CODE="${AFS_VERSION_CODE:-2432}"
-VERSION_NAME="${AFS_VERSION_NAME:-1.92.6}"
+VERSION_CODE="${AFS_VERSION_CODE:-2567}"
+VERSION_NAME="${AFS_VERSION_NAME:-1.92.109}"
 if [ "${AFS_RELEASE:-0}" = "1" ]; then
   : "${AFS_KEYSTORE:?Release requires an external signing keystore}"
   : "${AFS_STORE_PASS:?Release requires a private signing password}"

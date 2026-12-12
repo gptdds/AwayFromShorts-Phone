@@ -8,5 +8,5 @@
     <string name="history_title">打卡历史</string>
     <!-- 系统「无障碍」列表里显示的服务说明。这段文字由系统界面渲染，
          语言跟系统走，所以固定写中文（应用内的英文表管不到系统设置页）。 -->
-    <string name="afs_accessibility_desc">在选定的应用里检测关键词，命中就遮住并退出。只在本机比对文字，不上传屏幕内容。</string>
+    <string name="afs_accessibility_desc">在选定的应用里检测关键词，命中就遮住并退出；也可在桌面长按已冻结的应用图标，直接进入卸载确认。所有判断都在本机完成，不上传屏幕内容。</string>
 </resources>

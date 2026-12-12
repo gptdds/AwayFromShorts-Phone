@@ -11,31 +11,41 @@ import java.util.Set;
 import java.util.TreeSet;
 
 /**
- * An app-specific, one-off exemption from schedules and usage quotas.
+ * Weekly pardon cards managed from the passion-card page.
  *
- * <p>The saved range is a concrete start/end timestamp, not a weekday or daily
- * repeat. It can only be created, extended or cleared from the adjustment
- * window. Study linkage, network blocking, punishments and key gates keep
- * working.</p>
+ * <p>A day card pardons every managed app for a configurable duration
+ * (12 hours by default). An hour card pardons
+ * up to three selected apps for four hours. Both are replenished together with
+ * taboo penalties every Saturday at 00:00.</p>
  */
 public final class TemporaryPardon {
     static final String SP = "afs_temporary_pardon";
+    public static final int MAX_HOUR_APPS = 3;
+    public static final long HOUR_DURATION_MS = 4L * 60L * 60L * 1000L;
+    public static final long DEFAULT_DAY_DURATION_MS = 12L * 60L * 60L * 1000L;
+    public static final long MIN_DAY_DURATION_MS = 60_000L;
+    public static final long MAX_DAY_DURATION_MS = 24L * 60L * 60L * 1000L;
+
     private static final String K_PACKAGE = "package";
     private static final String K_PACKAGES = "packages";
     private static final String K_START_AT = "start_at";
     private static final String K_END_AT = "end_at";
 
-    // 1.92.9 stored one concrete start/end timestamp.
+    private static final String K_DAY_START = "day_start_at";
+    private static final String K_DAY_END = "day_end_at";
+    private static final String K_DAY_DURATION = "day_duration_ms";
+    private static final String K_WEEK = "pardon_week";
+    private static final String K_DAY_USED_WEEK = "day_used_week";
+    private static final String K_HOUR_USED_WEEK = "hour_used_week";
+
     private static final String LEGACY_START = "start";
     private static final String LEGACY_END = "end";
-
-    // 1.92.10 briefly stored a daily clock range.
     private static final String DAILY_START = "start_minute";
     private static final String DAILY_END = "end_minute";
     private static final String DAILY_DAYS = "days";
 
     private static final long MINUTE = 60_000L;
-    private static final long DAY = 24 * 60 * MINUTE;
+    private static final long DAY = 24L * 60L * 60L * 1000L;
 
     public static final class Window {
         public final Set<String> pkgs;
@@ -60,6 +70,10 @@ public final class TemporaryPardon {
         return c.getSharedPreferences(SP, Context.MODE_PRIVATE);
     }
 
+    /**
+     * The active/future hour-card window. The historical name is retained
+     * because Guard already consumes this shape.
+     */
     public static Window window(Context c) {
         if (c == null) return null;
         SharedPreferences p = prefs(c);
@@ -71,7 +85,7 @@ public final class TemporaryPardon {
         String pkg = p.getString(K_PACKAGE, "");
         if (valid(pkg, start, end)) {
             Window out = new Window(pkg, start, end);
-            save(p, out);
+            saveHour(p, out);
             return out;
         }
 
@@ -79,16 +93,22 @@ public final class TemporaryPardon {
         end = p.getLong(LEGACY_END, 0L);
         if (valid(pkg, start, end)) {
             Window out = new Window(pkg, start, end);
-            save(p, out);
+            saveHour(p, out);
             return out;
         }
         return migrateDaily(p, pkg);
     }
 
-    /**
-     * Convert a daily clock range from 1.92.10 into the next concrete
-     * occurrence, so it does not keep repeating after the upgrade.
-     */
+    /** The active/future day-card window. */
+    public static Window dayWindow(Context c) {
+        if (c == null) return null;
+        SharedPreferences p = prefs(c);
+        long start = p.getLong(K_DAY_START, 0L);
+        long end = p.getLong(K_DAY_END, 0L);
+        return start > 0L && end > start
+                ? new Window(Collections.singleton("*"), start, end) : null;
+    }
+
     private static Window migrateDaily(SharedPreferences p, String pkg) {
         int start = p.getInt(DAILY_START, -1);
         int end = p.getInt(DAILY_END, -1);
@@ -97,7 +117,7 @@ public final class TemporaryPardon {
             return null;
         }
         Window out = fromDaily(pkg, start, end, System.currentTimeMillis());
-        save(p, out);
+        saveHour(p, out);
         return out;
     }
 
@@ -116,7 +136,6 @@ public final class TemporaryPardon {
             start += DAY;
             end += DAY;
         } else if (now < start && end > DAY) {
-            // The 00:00–end half of yesterday's cross-midnight range.
             long previousStart = start - DAY;
             long previousEnd = end - DAY;
             if (now >= previousStart && now < previousEnd) {
@@ -127,11 +146,13 @@ public final class TemporaryPardon {
         return new Window(pkg, start, end);
     }
 
+    /** Compatibility entry used by older callers/device tests. */
     public static synchronized void set(Context c, String pkg, long startAt, long endAt) {
         set(c, pkg == null ? Collections.<String>emptySet() : Collections.singleton(pkg),
                 startAt, endAt);
     }
 
+    /** Compatibility entry for an already-created hour-card window. */
     public static synchronized void set(Context c, Collection<String> pkgs,
                                         long startAt, long endAt) {
         if (c == null) throw new IllegalArgumentException(T.s("临时赦免不可用"));
@@ -149,9 +170,155 @@ public final class TemporaryPardon {
         if (endAt <= GuardClock.now(c).getTimeInMillis()) {
             throw new IllegalArgumentException(T.s("结束时间必须晚于现在"));
         }
-        if (!save(prefs(c), new Window(clean, startAt, endAt))) {
+        SharedPreferences p = prefs(c);
+        normalizeWeek(c, GuardClock.now(c).getTimeInMillis());
+        if (!saveHour(p, new Window(clean, startAt, endAt))) {
             throw new IllegalStateException(T.s("临时赦免未能保存"));
         }
+        markUsed(p, K_HOUR_USED_WEEK);
+    }
+
+    /** Use the weekly day card now, covering every managed app for the configured duration. */
+    public static synchronized void useDay(Context c) {
+        if (c == null) throw new IllegalStateException(T.s("赦免卡不可用"));
+        long now = GuardClock.now(c).getTimeInMillis();
+        SharedPreferences p = prefs(c);
+        normalizeWeek(c, now);
+        if (p.getBoolean(K_DAY_USED_WEEK, false)) {
+            throw new IllegalStateException(T.s("本周的赦免卡已经用过，周六 00:00 后恢复"));
+        }
+        Window active = dayWindow(c);
+        if (active != null && now < active.end) {
+            throw new IllegalStateException(T.s("赦免卡正在生效，不能重复使用"));
+        }
+        long duration=dayDuration(c);
+        long end = now > Long.MAX_VALUE - duration
+                ? Long.MAX_VALUE : now + duration;
+        if (!p.edit().putLong(K_DAY_START, now).putLong(K_DAY_END, end)
+                .putBoolean(K_DAY_USED_WEEK, true)
+                .putString(K_WEEK, weekKey(c, now)).commit()) {
+            throw new IllegalStateException(T.s("赦免卡未能保存"));
+        }
+    }
+
+    /** Current day-card duration; defaults to 12 hours. */
+    public static long dayDuration(Context c) {
+        if (c == null) return DEFAULT_DAY_DURATION_MS;
+        return clampDayDuration(prefs(c).getLong(K_DAY_DURATION, DEFAULT_DAY_DURATION_MS));
+    }
+
+    static long clampDayDuration(long millis) {
+        return Math.max(MIN_DAY_DURATION_MS, Math.min(MAX_DAY_DURATION_MS, millis));
+    }
+
+    /** Duration changes are deliberately stricter than other pardon edits: adjustment window only. */
+    public static boolean dayDurationEditable(Context c) {
+        return c != null && TimeWindow.on(c);
+    }
+
+    public static synchronized void setDayDuration(Context c, long millis) {
+        if (c == null) throw new IllegalArgumentException(T.s("赦免卡不可用"));
+        if (!dayDurationEditable(c)) {
+            throw new IllegalStateException(T.f(
+                    "赦免时长只能在调整时段 %s 内修改", TimeWindow.label(c)));
+        }
+        if (millis < MIN_DAY_DURATION_MS || millis > MAX_DAY_DURATION_MS) {
+            throw new IllegalArgumentException(T.s("赦免时长只能是 1 分钟–24 小时"));
+        }
+        if (!prefs(c).edit().putLong(K_DAY_DURATION, millis).commit()) {
+            throw new IllegalStateException(T.s("赦免时长未能保存"));
+        }
+    }
+
+    static String dayDurationText(Context c) {
+        return durationText(dayDuration(c));
+    }
+
+    static String durationText(long millis) {
+        long minutes=Math.max(1L,Math.round(millis/(double)MINUTE));
+        long hours=minutes/60L;
+        long rest=minutes%60L;
+        if (hours>0&&rest>0) return T.f("%d 小时 %d 分钟",hours,rest);
+        if (hours>0) return T.f("%d 小时",hours);
+        return T.f("%d 分钟",rest);
+    }
+
+    /** Use the weekly hour card now for one to three apps, for four hours. */
+    public static synchronized void useHour(Context c, Collection<String> pkgs) {
+        if (c == null) throw new IllegalStateException(T.s("时赦免卡不可用"));
+        long now = GuardClock.now(c).getTimeInMillis();
+        SharedPreferences p = prefs(c);
+        normalizeWeek(c, now);
+        if (p.getBoolean(K_HOUR_USED_WEEK, false)) {
+            throw new IllegalStateException(T.s("本周的时赦免卡已经用过，周六 00:00 后恢复"));
+        }
+        Window active = window(c);
+        if (active != null && now < active.end) {
+            throw new IllegalStateException(T.s("上一张时赦免卡仍在生效，结束后才能使用新卡"));
+        }
+        Set<String> clean = clean(pkgs);
+        if (clean.isEmpty()) throw new IllegalArgumentException(T.s("先选择要赦免的应用"));
+        if (clean.size() > MAX_HOUR_APPS) {
+            throw new IllegalArgumentException(T.s("一张时赦免卡最多只能选择 3 个应用"));
+        }
+        long end = now > Long.MAX_VALUE - HOUR_DURATION_MS
+                ? Long.MAX_VALUE : now + HOUR_DURATION_MS;
+        if (!saveHour(p, new Window(clean, now, end))) {
+            throw new IllegalStateException(T.s("时赦免卡未能保存"));
+        }
+        markUsed(p, K_HOUR_USED_WEEK);
+    }
+
+    public static boolean dayAvailable(Context c) {
+        if (c == null) return false;
+        long now = GuardClock.now(c).getTimeInMillis();
+        normalizeWeek(c, now);
+        return !prefs(c).getBoolean(K_DAY_USED_WEEK, false);
+    }
+
+    public static boolean hourAvailable(Context c) {
+        if (c == null) return false;
+        long now = GuardClock.now(c).getTimeInMillis();
+        normalizeWeek(c, now);
+        return !prefs(c).getBoolean(K_HOUR_USED_WEEK, false);
+    }
+
+    /** 每周各恢复一张，因此本周剩余数量只可能是 0 或 1。 */
+    static int count(boolean available) {
+        return available ? 1 : 0;
+    }
+
+    public static int dayCount(Context c) {
+        return count(dayAvailable(c));
+    }
+
+    public static int hourCount(Context c) {
+        return count(hourAvailable(c));
+    }
+
+    public static long weekStartMs(Context c) {
+        return PenaltyStore.weekStartMs(c, GuardClock.now(c).getTimeInMillis());
+    }
+
+    static String weekKey(Context c, long now) {
+        return PenaltyStore.weekKey(c, now);
+    }
+
+    static String weekKey(Calendar clock) {
+        return PenaltyStore.weekKey(clock);
+    }
+
+    private static void normalizeWeek(Context c, long now) {
+        SharedPreferences p = prefs(c);
+        String week = weekKey(c, now);
+        if (week.equals(p.getString(K_WEEK, ""))) return;
+        p.edit().putString(K_WEEK, week)
+                .putBoolean(K_DAY_USED_WEEK, false)
+                .putBoolean(K_HOUR_USED_WEEK, false).commit();
+    }
+
+    private static void markUsed(SharedPreferences p, String key) {
+        p.edit().putBoolean(key, true).commit();
     }
 
     private static boolean valid(String pkg, long start, long end) {
@@ -163,7 +330,7 @@ public final class TemporaryPardon {
         return pkgs != null && !pkgs.isEmpty() && start > 0L && end > start;
     }
 
-    private static boolean save(SharedPreferences p, Window w) {
+    private static boolean saveHour(SharedPreferences p, Window w) {
         return p.edit().putStringSet(K_PACKAGES, new LinkedHashSet<>(w.pkgs))
                 .remove(K_PACKAGE)
                 .putLong(K_START_AT, w.start).putLong(K_END_AT, w.end)
@@ -182,19 +349,15 @@ public final class TemporaryPardon {
         return out;
     }
 
-    public static void clear(Context c) {
+    public static synchronized void clear(Context c) {
         if (c == null) return;
         if (!canEdit(c)) {
             throw new IllegalStateException(
                     T.f("临时赦免只能在调整时段 %s 内修改", TimeWindow.label(c)));
         }
-        clearStored(prefs(c));
+        clearActive(prefs(c));
     }
 
-    /**
-     * 总开关关闭时仍允许预设，这样重新开启后不必再等调整时段；
-     * 总开关开启时，创建、延长、清除仍只能在调整时段（或首次安装宽限）内进行。
-     */
     static boolean canEdit(Context c) {
         if (c == null) return false;
         return editable(MasterSwitch.enabled(c), TimeWindow.on(c), Config.inGrace(c));
@@ -204,45 +367,51 @@ public final class TemporaryPardon {
         return !masterOn || inWindow || grace;
     }
 
-    private static void clearStored(SharedPreferences p) {
-        if (p.getAll().isEmpty()) return;
-        p.edit().clear().apply();
+    private static void clearActive(SharedPreferences p) {
+        p.edit().remove(K_PACKAGES).remove(K_PACKAGE).remove(K_START_AT).remove(K_END_AT)
+                .remove(K_DAY_START).remove(K_DAY_END)
+                .remove(LEGACY_START).remove(LEGACY_END)
+                .remove(DAILY_START).remove(DAILY_END).remove(DAILY_DAYS).apply();
     }
 
-    /** True only for the selected package while the one-off range is active. */
+    /** True for all managed apps while a day card is active, or selected apps on an hour card. */
     public static boolean active(Context c, String pkg, long now) {
-        Window w = window(c);
-        return covers(w, pkg) && active(w, now);
+        Window hour = window(c);
+        return active(dayWindow(c), now) || covers(hour, pkg) && active(hour, now);
     }
 
     static boolean covers(Window w, String pkg) {
-        return w != null && pkg != null && w.pkgs.contains(pkg);
+        return w != null && pkg != null && (w.pkgs.contains("*") || w.pkgs.contains(pkg));
     }
 
     static boolean active(Window w, long now) {
         return w != null && now >= w.start && now < w.end;
     }
 
-    /** A one-off pardon is finished once its end passes. */
     static boolean expired(Window w, long now) {
         return w != null && now >= w.end;
     }
 
-    /**
-     * Resets an expired pardon so the overview row goes back to "未开启" and the
-     * guard cannot keep serving a stale exemption. Runs from {@link Guard#apply}.
-     */
     public static synchronized boolean expireIfDue(Context c, long now) {
         if (c == null) return false;
-        Window w = window(c);
-        if (!expired(w, now)) return false;
-        clearStored(prefs(c));
-        return true;
+        SharedPreferences p = prefs(c);
+        boolean changed = false;
+        Window hour = window(c);
+        if (expired(hour, now)) {
+            p.edit().remove(K_PACKAGES).remove(K_PACKAGE)
+                    .remove(K_START_AT).remove(K_END_AT).apply();
+            changed = true;
+        }
+        Window day = dayWindow(c);
+        if (expired(day, now)) {
+            p.edit().remove(K_DAY_START).remove(K_DAY_END).apply();
+            changed = true;
+        }
+        return changed;
     }
 
-    /** The next start/end boundary that needs a guard re-evaluation. */
     public static long nextBoundary(Context c, long now) {
-        return nextBoundaryOf(window(c), now);
+        return Math.min(nextBoundaryOf(window(c), now), nextBoundaryOf(dayWindow(c), now));
     }
 
     static long nextBoundaryOf(Window w, long now) {
@@ -253,40 +422,27 @@ public final class TemporaryPardon {
     }
 
     public static String signature(Context c, long now) {
-        Window w = window(c);
-        if (w == null) return "0";
-        return new TreeSet<>(w.pkgs) + "|" + w.start + "|" + w.end;
+        return signatureOf(window(c)) + "|" + signatureOf(dayWindow(c));
+    }
+
+    private static String signatureOf(Window w) {
+        return w == null ? "0" : new TreeSet<>(w.pkgs) + "|" + w.start + "|" + w.end;
     }
 
     public static String summary(Context c) {
-        Window w = window(c);
-        boolean masterOn = MasterSwitch.enabled(c);
-        if (w == null) return masterOn
-                ? T.s("未开启 · 选择应用和时间段")
-                : T.s("未开启 · 总开关关闭，可提前预设");
         long now = GuardClock.now(c).getTimeInMillis();
-        String state = now < w.start ? T.s("等待生效")
-                : now < w.end ? T.s("生效中") : T.s("已结束");
-        String apps = appText(c, w.pkgs);
-        if (!masterOn) {
-            return T.f("总开关关闭 · 已预设 %s · %s",
-                    apps, rangeText(w.start, w.end));
+        Window day = dayWindow(c);
+        StringBuilder out = new StringBuilder();
+        out.append(dayAvailable(c) ? T.s("赦免卡可用") : T.s("赦免卡本周已用"));
+        if (day != null && now < day.end) {
+            out.append(T.s(" · 全部应用至 ")).append(clock(day.end));
         }
-        return T.f("%s · %s · %s", state,
-                apps, rangeText(w.start, w.end));
+        return out.toString();
     }
 
     static String editHint(Context c) {
-        return MasterSwitch.enabled(c)
-                ? T.s("指定一个或多个应用和一次性时间段；只能在调整时段内修改")
-                : T.s("总开关关闭，可提前预设；开启总开关后生效");
-    }
-
-    private static String appText(Context c, Set<String> pkgs) {
-        if (pkgs.size() == 1) {
-            return Guard.labelOf(c.getPackageManager(), pkgs.iterator().next());
-        }
-        return T.f("%d 个应用", pkgs.size());
+        return T.f("每周六 00:00 恢复一张赦免卡；覆盖全部应用 %s。可在调整时段自定义时长。",
+                dayDurationText(c));
     }
 
     static String rangeText(long startAt, long endAt) {
@@ -304,7 +460,7 @@ public final class TemporaryPardon {
         } else {
             right = dateTime(end);
         }
-        return left + "–" + right;
+        return left + "—" + right;
     }
 
     private static String dateTime(Calendar c) {
@@ -316,6 +472,12 @@ public final class TemporaryPardon {
         Calendar c = Calendar.getInstance();
         c.setTimeInMillis(at);
         return dateTime(c);
+    }
+
+    private static String clock(long at) {
+        Calendar c = Calendar.getInstance();
+        c.setTimeInMillis(at);
+        return clock(c);
     }
 
     private static String clock(Calendar c) {

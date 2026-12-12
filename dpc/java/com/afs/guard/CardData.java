@@ -15,8 +15,8 @@ import java.util.*;
 public final class CardData {
     public static final int MAX_REWARD_MINUTES=60;
     public static final int MAX_TICKETS=3;
-    /** 每个自然周（周日开始）最多兑换 3 张。 */
-    public static final int MAX_WEEKLY_TICKETS=3;
+    /** 每周最多兑换 1 张，周六 00:00 进入新周。 */
+    public static final int MAX_WEEKLY_TICKETS=1;
     /** 每张热爱券领取后需满 24 小时才能兑换。 */
     public static final long CLAIM_COOLDOWN_MS=24L*60L*60L*1000L;
     public final JSONObject db;
@@ -159,11 +159,21 @@ public final class CardData {
             java.text.SimpleDateFormat f=new java.text.SimpleDateFormat("yyyy-MM-dd",java.util.Locale.US);
             f.setLenient(false);
             Calendar c=Calendar.getInstance();c.setTime(f.parse(day));
-            c.add(Calendar.DAY_OF_MONTH,-(c.get(Calendar.DAY_OF_WEEK)-Calendar.SUNDAY));
+            c.add(Calendar.DAY_OF_MONTH,
+                    -((c.get(Calendar.DAY_OF_WEEK)-Calendar.SATURDAY+7)%7));
             return f.format(c.getTime());
         }catch(Throwable t){
             return day;
         }
+    }
+
+    /** Week key from the real timestamp, so a 23:00 check-in boundary cannot move the Saturday reset. */
+    public String weekKeyAt(long now){
+        Calendar c=Calendar.getInstance();
+        c.setTimeInMillis(now);
+        c.add(Calendar.DAY_OF_MONTH,
+                -((c.get(Calendar.DAY_OF_WEEK)-Calendar.SATURDAY+7)%7));
+        return new java.text.SimpleDateFormat("yyyy-MM-dd",java.util.Locale.US).format(c.getTime());
     }
 
     /** 这一周已经兑换了几张券。 */
@@ -172,8 +182,10 @@ public final class CardData {
         for(int i=0;i<uses.length();i++){
             JSONObject u=uses.optJSONObject(i);if(u==null)continue;
             String d=u.optString("day","");
-            if(d.isEmpty())d=CheckinDay.appDayKey(u.optLong("start"));
-            if(weekKey.equals(weekKey(d)))n++;
+            long start=u.optLong("start",0L);
+            String actualWeek=start>0L?weekKeyAt(start):weekKey(
+                    d.isEmpty()?CheckinDay.appDayKey(start):d);
+            if(weekKey.equals(actualWeek))n++;
         }
         return n;
     }
@@ -184,7 +196,7 @@ public final class CardData {
         for(int i=0;i<earned().length();i++){JSONObject e=earned().optJSONObject(i);if(e!=null&&cardId.equals(e.optString("card"))&&ticketAvailable(e,now)){ticket=e;break;}}
         if(ticket==null)return 0;
         if(usedOn(day))throw new IllegalArgumentException(T.s("今天已经用过一张热爱券，明天再兑换"));
-        if(usedInWeek(weekKey(day))>=MAX_WEEKLY_TICKETS)throw new IllegalArgumentException(T.s("本周已经用满 3 张热爱券，下周再兑换"));
+        if(usedInWeek(weekKeyAt(now))>=MAX_WEEKLY_TICKETS)throw new IllegalArgumentException(T.s("本周已经用过 1 张热爱券，周六 00:00 后再兑换"));
         int minutes=card.optInt("minutes");put(ticket,"used",true);
         JSONObject u=new JSONObject();put(u,"card",cardId);put(u,"earned",ticket.optString("id"));
         put(u,"title",card.optString("title"));put(u,"day",day);put(u,"start",now);put(u,"end",now+minutes*60000L);put(u,"minutes",minutes);

@@ -352,7 +352,7 @@ public class MemoryActivity extends ThemedActivity {
         TextView tools = ui.iconButton("•••", ui.text2(), ui.surface());
         tools.setContentDescription(T.s("记忆工具"));
         tools.setOnClickListener(v -> tools());
-        head.addView(tools, new LinearLayout.LayoutParams(ui.dp(44), ui.dp(44)));
+        head.addView(tools, new LinearLayout.LayoutParams(ui.dp(48), ui.dp(48)));
         LinearLayout.LayoutParams headLp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         headLp.bottomMargin = ui.dp(12);

@@ -39,29 +39,28 @@ public final class CardDataTest {
         d.archive(a,true);check(d.tickets(a)==2,"archiving a card keeps its tickets");d.archive(a,false);
         // 手动使用：只能消耗已经满 24 小时的券，窗口时长取该卡配置的分钟数
         check(d.use(a,tomorrow)==30,"ticket unlocks exactly at 24 hours");
-        rejects(()->d.use(b,tomorrow+60000L),"only one ticket may be used per day");
-        long used=at(2026,10,29,10,0);
-        check(d.use(b,used)==60,"using a card spends one ticket for its configured minutes");
-        check(d.tickets(b)==0&&d.tickets()==1,"spent tickets are consumed");
-        check(d.rewardUntil(used)==used+60*60000L,"unfreeze window ends after card minutes");
-        check(d.rewardUntil(used+60*60000L)==0,"window expires exactly at end");
-        check(d.use(b,used+1000L)==0,"no ticket left returns 0");
-        check(d.use(a,tomorrow+1000L)==0,"same card's next ticket still waits for its own 24 hours");
-        long secondA=at(2026,10,30,10,0);
-        check(d.use(a,secondA)==30,"a new day can spend the next unlocked ticket");
-        check(d.tickets()==0,"all available tickets are consumed");
-        // 每周（周日起）最多兑换 3 张，跨周恢复
+        check(d.rewardUntil(tomorrow)==tomorrow+30*60000L,"unfreeze window ends after card minutes");
+        rejects(()->d.use(b,tomorrow+60000L),"a second love use in the same week is rejected");
+        check(d.tickets(b)==1,"the rejected weekly use does not consume another card's ticket");
+        long nextSaturday=at(2026,10,31,10,0);
+        check(d.use(b,nextSaturday)==60,"Saturday resets the weekly love-ticket limit");
+        check(d.tickets(b)==0&&d.tickets()==1,"using a ticket after reset consumes it");
+        check(d.rewardUntil(nextSaturday)==nextSaturday+60*60000L,"new window uses that card's configured minutes");
+        check(d.rewardUntil(nextSaturday+60*60000L)==0,"window expires exactly at end");
+        check(d.use(a,at(2026,11,7,10,0))==30,"a later Saturday can spend the remaining ticket");
+        check(d.use(a,at(2026,11,8,10,0))==0,"no ticket remains after all unlocked cards are spent");
+        // 每周（周六起）最多兑换 1 张，跨周恢复
         CardData wk=new CardData(now);String wc=wk.saveLove(null,"跑步",30);
         check(wk.claim(wc,at(2026,10,24,10,0),"w1.jpg"),"weekly fixture claim 1");
         check(wk.claim(wc,at(2026,10,25,10,0),"w2.jpg"),"weekly fixture claim 2");
-        check(wk.claim(wc,at(2026,10,26,10,0),"w3.jpg"),"weekly fixture claim 3");
-        check(wk.use(wc,at(2026,10,26,10,0))==30,"first weekly use is allowed");
-        check(wk.use(wc,at(2026,10,27,10,0))==30,"second weekly use is allowed");
-        check(wk.use(wc,at(2026,10,28,10,0))==30,"third weekly use is allowed");
-        check(wk.claim(wc,at(2026,10,28,10,0),"w4.jpg"),"weekly fixture claim 4");
-        rejects(()->wk.use(wc,at(2026,10,29,10,0)),"a fourth use in the same week is rejected");
-        check(wk.usedInWeek(wk.weekKey("2026-10-29"))==3,"weekly usage stays at three");
-        check(wk.use(wc,at(2026,11,1,10,0))==30,"a new week allows another use");
+        check(wk.use(wc,at(2026,10,26,10,0))==30,"the one weekly use is allowed");
+        rejects(()->wk.use(wc,at(2026,10,27,10,0)),"a second use in the same week is rejected");
+        check(wk.usedInWeek(wk.weekKeyAt(at(2026,10,27,10,0)))==1,"weekly usage stays at one");
+        rejects(()->wk.use(wc,at(2026,10,30,23,30)),
+                "Friday 23:30 does not reset before Saturday midnight");
+        check(wk.usedInWeek(wk.weekKeyAt(at(2026,10,30,23,30)))==1,
+                "real timestamp keeps Friday 23:30 in the current week");
+        check(wk.use(wc,at(2026,10,31,10,0))==30,"Saturday starts a new week for love tickets");
         // 旧抽奖账本迁移：earned 带 minutes、uses 带 refund/closed
         CardData legacyBase=new CardData(now);String oldId=legacyBase.saveLove(null,"旧卡",45);legacyBase.claim(oldId,now,"photo-old.jpg");
         JSONObject oldEntry=legacyBase.earned().optJSONObject(0);oldEntry.remove("used");MemoryData.put(oldEntry,"minutes",37);
