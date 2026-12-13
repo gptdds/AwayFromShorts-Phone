@@ -400,9 +400,6 @@ public final class ToolboxActivity extends ThemedActivity {
         }
         scroll.addView(apps);
         allowBox.addView(scroll);
-        TextView hint = text(T.s("锁定期间可打开；返回键回到番茄钟"), 10, ui.text3());
-        hint.setGravity(Gravity.CENTER);
-        allowBox.addView(hint);
     }
 
     private LinearLayout appChip(final String pkg) {
