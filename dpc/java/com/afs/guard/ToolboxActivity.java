@@ -382,9 +382,6 @@ public final class ToolboxActivity extends ThemedActivity {
         allowBox.addView(head);
 
         if (packages.isEmpty()) {
-            TextView empty = text(T.s("未设置 · 调整时段内选择"), 11, ui.text3());
-            empty.setGravity(Gravity.CENTER);
-            allowBox.addView(empty);
             return;
         }
 
