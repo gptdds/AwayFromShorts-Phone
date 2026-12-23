@@ -3661,6 +3661,47 @@ public class CheckinActivity extends ThemedActivity {
                 "taboo_switch_freeze", tabooFreezePenaltyEnabled(this), "penalty_freeze", penaltyEditable, preview);
         addTabooPenaltySwitch(manual, T.s("减少时间限额"), T.f("%d 分钟", tabooPenaltyMin(this)),
                 "taboo_switch_quota", tabooQuotaPenaltyEnabled(this), "penalty_quota", penaltyEditable, preview);
+
+        // 定时专注番茄钟也收进「认领时生效」：番茄钟的排期和认领设置放在同一块，不再单列一页。
+        View scheduleDivider = new View(this);
+        scheduleDivider.setBackgroundColor(look.line());
+        LinearLayout.LayoutParams dividerLp = new LinearLayout.LayoutParams(-1, dp(1));
+        dividerLp.topMargin = dp(14);
+        manual.addView(scheduleDivider, dividerLp);
+        LinearLayout scheduleRow = new LinearLayout(this);
+        scheduleRow.setOrientation(LinearLayout.HORIZONTAL);
+        scheduleRow.setGravity(Gravity.CENTER_VERTICAL);
+        LinearLayout.LayoutParams scheduleLp = new LinearLayout.LayoutParams(-1, -2);
+        scheduleLp.topMargin = dp(12);
+        manual.addView(scheduleRow, scheduleLp);
+        LinearLayout scheduleWords = new LinearLayout(this);
+        scheduleWords.setOrientation(LinearLayout.VERTICAL);
+        TextView scheduleTitle = new TextView(this);
+        scheduleTitle.setText(T.s("定时专注番茄钟"));
+        scheduleTitle.setTextSize(14);
+        scheduleTitle.setTextColor(look.text());
+        scheduleWords.addView(scheduleTitle);
+        TextView scheduleDetail = new TextView(this);
+        scheduleDetail.setText(FocusSchedule.enabled(this)
+                ? FocusSchedule.summary(this) + T.s(" · 到点自动开始专注")
+                : T.s("未开启 · 到点自动打开番茄钟并开始专注"));
+        scheduleDetail.setTextSize(12);
+        scheduleDetail.setTextColor(look.text3());
+        scheduleDetail.setPadding(0, dp(3), 0, 0);
+        scheduleWords.addView(scheduleDetail);
+        scheduleRow.addView(scheduleWords, new LinearLayout.LayoutParams(0, -2, 1f));
+        TextView scheduleArrow = new TextView(this);
+        scheduleArrow.setText("›");
+        scheduleArrow.setTextSize(23);
+        scheduleArrow.setTextColor(look.accent());
+        scheduleRow.addView(scheduleArrow);
+        scheduleRow.setContentDescription(T.s("定时专注番茄钟") + " "
+                + (FocusSchedule.enabled(this) ? FocusSchedule.summary(this) : T.s("未开启")));
+        scheduleRow.setOnClickListener(new View.OnClickListener() {
+            public void onClick(View v) {
+                FocusScheduleDialog.show(CheckinActivity.this, look, CheckinActivity.this::tabooManage);
+            }
+        });
         // 打卡那条规则只在旁边说明，不在这里改：它和打卡完成度绑定，改数字会让人以为能关掉
         LinearLayout checkinRule = look.card(14f, 13f);
         LinearLayout.LayoutParams checkinLp = new LinearLayout.LayoutParams(-1, -2);

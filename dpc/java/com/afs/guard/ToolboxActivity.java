@@ -74,7 +74,7 @@ public final class ToolboxActivity extends ThemedActivity {
     private boolean resumeNoticeShown;
     private Ring ring;
     private TextView clockView, phaseView, statusView, primaryBtn, footView;
-    private LinearLayout presetBox, modeBox, allowBox;
+    private LinearLayout presetBox, modeBox, allowBox, scheduleBox;
 
     /* ---------- 正念 ---------- */
     private int mindMinutes = 3;
@@ -101,11 +101,34 @@ public final class ToolboxActivity extends ThemedActivity {
         ui = new Ui(this);
         handler = new Handler(Looper.getMainLooper());
         String tool = getIntent().getStringExtra("tool");
+        int scheduled = getIntent().getIntExtra(FocusSchedule.EXTRA_MINUTES, 0);
         resumeNoticeShown = !getIntent().getBooleanExtra(FocusSession.EXTRA_RESUME, false);
-        if ("pomodoro".equals(tool)) pomodoroPage();
+        revealForScheduledFocus(scheduled > 0);
+        if ("pomodoro".equals(tool)) {
+            pomodoroPage();
+            if (scheduled > 0) armScheduledStart(scheduled);
+        }
         else if ("mindful".equals(tool)) mindfulPage();
         else if ("future".equals(tool)) futurePage();
         else homePage();
+    }
+
+    /**
+     * 定时闹钟到点时番茄钟页可能已经在栈里（例如用户正停在工具箱），
+     * CLEAR_TOP + SINGLE_TOP 会走到这里，而不是再走一遍 onCreate。
+     */
+    @Override protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        setIntent(intent);
+        int scheduled = intent == null ? 0 : intent.getIntExtra(FocusSchedule.EXTRA_MINUTES, 0);
+        if (scheduled <= 0) return;
+        revealForScheduledFocus(true);
+        if (modeBox == null) {
+            if (breathing) pauseMind();
+            handler.removeCallbacksAndMessages(null);
+            pomodoroPage();
+        }
+        armScheduledStart(scheduled);
     }
 
     /** 转屏重建不打断计时：番茄钟靠 endAt 记账，界面只是显示。 */
@@ -302,6 +325,12 @@ public final class ToolboxActivity extends ThemedActivity {
         plp.topMargin = ui.dp(12);
         content.addView(presetBox, plp);
         buildPresets();
+
+        scheduleBox = vertical();
+        LinearLayout.LayoutParams slp = new LinearLayout.LayoutParams(-1, -2);
+        slp.topMargin = ui.dp(10);
+        content.addView(scheduleBox, slp);
+        buildScheduleRow();
 
         primaryBtn = SwissTypography.role(text(T.s("开始专注"), 16, ui.onAccent()), SwissTypography.Role.KEEP);
         primaryBtn.setTypeface(Typeface.DEFAULT_BOLD);
@@ -711,8 +740,84 @@ public final class ToolboxActivity extends ThemedActivity {
                 .apply();
     }
 
+    /* ==================== 定时专注 ==================== */
+
+    /**
+     * 到点自动拉起的专注页要能越过锁屏亮起来。
+     * 只有定时启动这么干；用户自己点进来的页面保持常规行为。
+     */
+    private void revealForScheduledFocus(boolean scheduled) {
+        if (!scheduled) return;
+        try {
+            if (Build.VERSION.SDK_INT >= 27) {
+                setShowWhenLocked(true);
+                setTurnScreenOn(true);
+            } else {
+                getWindow().addFlags(android.view.WindowManager.LayoutParams.FLAG_SHOW_WHEN_LOCKED
+                        | android.view.WindowManager.LayoutParams.FLAG_TURN_SCREEN_ON);
+            }
+        } catch (RuntimeException ignored) {
+        }
+    }
+
+    /** 定时闹钟把页面叫起来后，直接按「专注模式」开始一轮，不再等用户点确认。 */
+    private void armScheduledStart(int minutes) {
+        minutes = FocusSchedule.saneMinutes(minutes);
+        if (running) {
+            toast(T.s("番茄钟已经在计时，定时专注没有重复启动"));
+            return;
+        }
+        if (locked) leaveLockTask();
+        pomodoroMode = FocusPlan.MODE_FOCUS;
+        focusMinutes = minutes;
+        phase = FocusPlan.FOCUS;
+        parked = false;
+        parkedMillis = 0L;
+        phaseTotal = FocusPlan.phaseMillis(phase, focusMinutes, breakMinutes);
+        endAt = System.currentTimeMillis() + phaseTotal;
+        running = true;
+        buildModes();
+        buildPresets();
+        buildScheduleRow();
+        saveFocusState();
+        refreshPomodoro();
+        handler.removeCallbacks(tick);
+        handler.post(tick);
+        toast(T.f("定时专注开始 · %d 分钟", focusMinutes));
+        handler.post(() -> {
+            if (running && !locked && phase == FocusPlan.FOCUS
+                    && pomodoroMode == FocusPlan.MODE_FOCUS) {
+                enterLockTask();
+                refreshPomodoro();
+            }
+        });
+    }
+
+    /** 番茄钟页的「定时专注」入口；和禁忌卡设置页共用同一个设置框。 */
+    private void buildScheduleRow() {
+        if (scheduleBox == null) return;
+        scheduleBox.removeAllViews();
+        boolean on = FocusSchedule.enabled(this);
+
+        LinearLayout line = row();
+        line.setPadding(ui.dp(12), ui.dp(8), ui.dp(4), ui.dp(8));
+        line.setBackground(ui.round(ui.surface2(), 12f));
+        line.addView(text(T.s("定时专注"), 13, ui.text()));
+        TextView value = text(on ? FocusSchedule.summary(this) : T.s("未开启"), 12,
+                on ? ui.accent() : ui.text3());
+        value.setGravity(Gravity.END);
+        LinearLayout.LayoutParams vlp = new LinearLayout.LayoutParams(0, -2, 1f);
+        vlp.leftMargin = ui.dp(10);
+        line.addView(value, vlp);
+        line.addView(text("›", 18, ui.text3()));
+        line.setContentDescription(T.s("定时专注 ") + (on ? FocusSchedule.summary(this) : T.s("未开启")));
+        line.setOnClickListener(v -> FocusScheduleDialog.show(this, ui, this::buildScheduleRow));
+        scheduleBox.addView(line, new LinearLayout.LayoutParams(-1, -2));
+    }
+
     /** 只有 DO 才能真正锁住。返回是否成功进入锁定。 */
     private boolean enterLockTask() {
+        if (locked) return true;
         if (!Guard.isOwner(this)) return false;
         try {
             DevicePolicyManager d = Guard.dpm(this);

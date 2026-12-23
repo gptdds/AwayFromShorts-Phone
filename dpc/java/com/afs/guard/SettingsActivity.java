@@ -234,30 +234,6 @@ public final class SettingsActivity extends ThemedActivity {
                 : T.s("已关闭 · 调整时段已清零（可预设）");
     }
 
-    private void showAiAdjustmentStats() {
-        ThemeStore.dialog(this)
-                .setTitle(T.s("AI/外部调整统计"))
-                .setMessage(AiAdjustmentStore.detail(this))
-                .setNeutralButton(T.s("查看协议"), (dialog, which) -> showAiProtocol())
-                .setPositiveButton(T.s("知道了"), null)
-                .show();
-    }
-
-    private void showAiProtocol() {
-        ScrollView scroll = new ScrollView(this);
-        TextView text = new TextView(this);
-        text.setText(AiProtocol.read(this));
-        text.setTextSize(13);
-        text.setTextColor(ui.text());
-        text.setLineSpacing(ui.dp(3), 1f);
-        text.setPadding(ui.dp(20), ui.dp(12), ui.dp(20), ui.dp(12));
-        scroll.addView(text);
-        ThemeStore.dialog(this)
-                .setTitle(T.s("AI 调整协议"))
-                .setView(scroll)
-                .setPositiveButton(T.s("知道了"), null)
-                .show();
-    }
 
     private void editScreenOnLimit() {
         if (!requireQuotaEditWindow()) return;

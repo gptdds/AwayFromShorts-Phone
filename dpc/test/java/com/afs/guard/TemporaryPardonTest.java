@@ -120,8 +120,13 @@ public final class TemporaryPardonTest {
         check(Guard.pardonAdjustedReason(1, false) == 1, "expiry restores schedule freeze");
         check(TemporaryPardon.HOUR_DURATION_MS == 4L * 60 * 60 * 1000,
                 "hour card lasts four hours");
-        check(TemporaryPardon.DEFAULT_DAY_DURATION_MS == 12L * 60 * 60 * 1000,
-                "day card defaults to twelve hours");
+        check(TemporaryPardon.DEFAULT_DAY_DURATION_MS == 4L * 60 * 60 * 1000,
+                "day card defaults to four hours");
+        check(TemporaryPardon.MAX_DAY_CARDS == 3, "three day cards per week");
+        check(TemporaryPardon.dayRemaining(0) == 3, "three cards available at week start");
+        check(TemporaryPardon.dayRemaining(1) == 2, "one use leaves two cards");
+        check(TemporaryPardon.dayRemaining(3) == 0, "three uses exhaust the week");
+        check(TemporaryPardon.dayRemaining(5) == 0, "over-count clamps at zero");
         check(TemporaryPardon.MAX_DAY_DURATION_MS == 24L * 60 * 60 * 1000,
                 "day card can be stretched to one day");
         check(TemporaryPardon.MIN_DAY_DURATION_MS == 60_000L,
@@ -139,15 +144,15 @@ public final class TemporaryPardonTest {
         check(TemporaryPardon.MAX_HOUR_APPS == 3, "hour card caps apps at three");
         check(TemporaryPardon.count(true) == 1, "an available weekly pardon card has quantity one");
         check(TemporaryPardon.count(false) == 0, "a used weekly pardon card has quantity zero");
-        check("2026-12-05".equals(PenaltyStore.weekKey(
-                        calendar(2026, Calendar.DECEMBER, 5, 0, 0))),
-                "Saturday midnight starts the shared card week");
-        check("2026-12-05".equals(PenaltyStore.weekKey(
-                        calendar(2026, Calendar.DECEMBER, 11, 23, 59))),
-                "Friday remains in the card week");
-        check("2026-12-12".equals(PenaltyStore.weekKey(
-                        calendar(2026, Calendar.DECEMBER, 12, 0, 0))),
-                "next Saturday starts a fresh card week");
+        check("2026-12-06".equals(PenaltyStore.weekKey(
+                        calendar(2026, Calendar.DECEMBER, 6, 0, 0))),
+                "Sunday midnight starts the shared card week");
+        check("2026-12-06".equals(PenaltyStore.weekKey(
+                        calendar(2026, Calendar.DECEMBER, 12, 23, 59))),
+                "Saturday night remains in the card week");
+        check("2026-12-13".equals(PenaltyStore.weekKey(
+                        calendar(2026, Calendar.DECEMBER, 13, 0, 0))),
+                "next Sunday starts a fresh card week");
         TemporaryPardon.Window allDay = new TemporaryPardon.Window(
                 Collections.singleton("*"), monday2300, tuesday0100);
         check(TemporaryPardon.covers(allDay, "com.example.any"), "day card covers any managed app");

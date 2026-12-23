@@ -13,9 +13,9 @@ import java.util.*;
  * 不再抽奖、不再全局分钟池、不再自动 reconcile 抵扣。
  */
 public final class CardData {
-    public static final int MAX_REWARD_MINUTES=60;
+    public static final int MAX_REWARD_MINUTES=120;
     public static final int MAX_TICKETS=3;
-    /** 每周最多兑换 1 张，周六 00:00 进入新周。 */
+    /** 每周最多兑换 1 张，周日 00:00 进入新周。 */
     public static final int MAX_WEEKLY_TICKETS=1;
     /** 每张热爱券领取后需满 24 小时才能兑换。 */
     public static final long CLAIM_COOLDOWN_MS=24L*60L*60L*1000L;
@@ -23,7 +23,7 @@ public final class CardData {
     /** 从旧「抽奖分钟池」账本迁移过；CardStore 要把它落盘。 */
     transient boolean migrated;
 
-    public CardData(long now){db=new JSONObject();put(db,"version",1);put(db,"love",new JSONArray());put(db,"earned",new JSONArray());put(db,"uses",new JSONArray());put(db,"summary",new JSONObject());summary(now);}
+    public CardData(long now){db=new JSONObject();put(db,"version",1);put(db,"love_minutes_120",true);put(db,"love",new JSONArray());put(db,"earned",new JSONArray());put(db,"uses",new JSONArray());put(db,"summary",new JSONObject());summary(now);}
 
     public CardData(String raw){try{db=new JSONObject(raw);if(db.optInt("version")!=1||db.optJSONArray("love")==null||db.optJSONArray("earned")==null||db.optJSONArray("uses")==null||db.optJSONObject("summary")==null)throw new Exception();
             migrate();validate();}catch(Exception e){throw new IllegalArgumentException(T.s("卡管理数据无法读取，原文件已保留"),e);}}
@@ -37,14 +37,20 @@ public final class CardData {
     private void migrate(){
         JSONArray earned=db.optJSONArray("earned");boolean legacy=false;
         for(int i=0;i<earned.length();i++){JSONObject e=earned.optJSONObject(i);if(e!=null&&e.has("minutes")){legacy=true;break;}}
-        if(!legacy)return;
-        for(int i=0;i<earned.length();i++){JSONObject e=earned.optJSONObject(i);if(e==null)continue;e.remove("minutes");if(!e.has("used"))put(e,"used",false);}
-        put(db,"uses",new JSONArray());migrated=true;
+        if(legacy){
+            for(int i=0;i<earned.length();i++){JSONObject e=earned.optJSONObject(i);if(e==null)continue;e.remove("minutes");if(!e.has("used"))put(e,"used",false);}
+            put(db,"uses",new JSONArray());migrated=true;
+        }
+        // 旧账本的热爱卡统一升到两小时（一次性）。新账本在构造函数里已带标记，不再动用户后来改的分钟数。
+        if(!db.optBoolean("love_minutes_120",false)){
+            for(int i=0;i<love().length();i++){JSONObject c=love().optJSONObject(i);if(c!=null)put(c,"minutes",120);}
+            put(db,"love_minutes_120",true);migrated=true;
+        }
     }
 
     private void validate(){
         Set<String> ids=new HashSet<>(),tickets=new HashSet<>(),cardDays=new HashSet<>();
-        for(int i=0;i<love().length();i++){JSONObject c=love().optJSONObject(i);if(c==null||c.optString("id").isEmpty()||!ids.add(c.optString("id"))||c.optInt("minutes")<1||c.optInt("minutes")>60||c.optString("title").trim().isEmpty())throw new IllegalArgumentException(T.s("热爱卡配置无效"));}
+        for(int i=0;i<love().length();i++){JSONObject c=love().optJSONObject(i);if(c==null||c.optString("id").isEmpty()||!ids.add(c.optString("id"))||c.optInt("minutes")<1||c.optInt("minutes")>MAX_REWARD_MINUTES||c.optString("title").trim().isEmpty())throw new IllegalArgumentException(T.s("热爱卡配置无效"));}
         for(int i=0;i<earned().length();i++){
             JSONObject e=earned().optJSONObject(i);
             if(e==null||e.optString("id").isEmpty()||!tickets.add(e.optString("id"))||e.optString("card").isEmpty()||!e.optString("day").matches("\\d{4}-\\d{2}-\\d{2}")||e.optLong("at")<=0||!(e.opt("used") instanceof Boolean))throw new IllegalArgumentException(T.s("热爱券记录无效"));
@@ -53,7 +59,7 @@ public final class CardData {
             if(!cardDays.add(e.optString("card")+"@"+e.optString("day")))throw new IllegalArgumentException(T.s("同一张卡每天最多攒一张券"));
         }
         JSONArray uses=db.optJSONArray("uses");
-        for(int i=0;i<uses.length();i++){JSONObject u=uses.optJSONObject(i);if(u==null||u.optLong("start")<=0||u.optLong("end")<=u.optLong("start")||u.optInt("minutes")<1||u.optInt("minutes")>60)throw new IllegalArgumentException(T.s("热爱券使用记录无效"));}
+        for(int i=0;i<uses.length();i++){JSONObject u=uses.optJSONObject(i);if(u==null||u.optLong("start")<=0||u.optLong("end")<=u.optLong("start")||u.optInt("minutes")<1||u.optInt("minutes")>MAX_REWARD_MINUTES)throw new IllegalArgumentException(T.s("热爱券使用记录无效"));}
         if(!db.optJSONObject("summary").has("mode"))throw new IllegalArgumentException(T.s("总结配置无效"));summary(System.currentTimeMillis());
     }
 
@@ -64,7 +70,7 @@ public final class CardData {
 
     public String saveLove(String id,String title,int reward){
         title=title==null?"":title.trim();if(title.isEmpty()||title.length()>80)throw new IllegalArgumentException(T.s("热爱名称须为 1–80 字"));
-        if(reward<1||reward>MAX_REWARD_MINUTES)throw new IllegalArgumentException(T.s("每张热爱卡的奖励只能为 1–60 分钟"));
+        if(reward<1||reward>MAX_REWARD_MINUTES)throw new IllegalArgumentException(T.s("每张热爱卡的奖励只能为 1–120 分钟"));
         JSONObject card=id==null?null:find(id);if(id!=null&&card==null)throw new IllegalArgumentException(T.s("热爱卡不存在"));
         if(card==null){card=new JSONObject();id=UUID.randomUUID().toString();put(card,"id",id);love().put(card);}
         put(card,"title",title);put(card,"minutes",reward);put(card,"archived",false);return id;
@@ -160,7 +166,7 @@ public final class CardData {
             f.setLenient(false);
             Calendar c=Calendar.getInstance();c.setTime(f.parse(day));
             c.add(Calendar.DAY_OF_MONTH,
-                    -((c.get(Calendar.DAY_OF_WEEK)-Calendar.SATURDAY+7)%7));
+                    -((c.get(Calendar.DAY_OF_WEEK)-Calendar.SUNDAY+7)%7));
             return f.format(c.getTime());
         }catch(Throwable t){
             return day;
@@ -172,7 +178,7 @@ public final class CardData {
         Calendar c=Calendar.getInstance();
         c.setTimeInMillis(now);
         c.add(Calendar.DAY_OF_MONTH,
-                -((c.get(Calendar.DAY_OF_WEEK)-Calendar.SATURDAY+7)%7));
+                -((c.get(Calendar.DAY_OF_WEEK)-Calendar.SUNDAY+7)%7));
         return new java.text.SimpleDateFormat("yyyy-MM-dd",java.util.Locale.US).format(c.getTime());
     }
 
@@ -196,7 +202,7 @@ public final class CardData {
         for(int i=0;i<earned().length();i++){JSONObject e=earned().optJSONObject(i);if(e!=null&&cardId.equals(e.optString("card"))&&ticketAvailable(e,now)){ticket=e;break;}}
         if(ticket==null)return 0;
         if(usedOn(day))throw new IllegalArgumentException(T.s("今天已经用过一张热爱券，明天再兑换"));
-        if(usedInWeek(weekKeyAt(now))>=MAX_WEEKLY_TICKETS)throw new IllegalArgumentException(T.s("本周已经用过 1 张热爱券，周六 00:00 后再兑换"));
+        if(usedInWeek(weekKeyAt(now))>=MAX_WEEKLY_TICKETS)throw new IllegalArgumentException(T.s("本周已经用过 1 张热爱券，周日 00:00 后再兑换"));
         int minutes=card.optInt("minutes");put(ticket,"used",true);
         JSONObject u=new JSONObject();put(u,"card",cardId);put(u,"earned",ticket.optString("id"));
         put(u,"title",card.optString("title"));put(u,"day",day);put(u,"start",now);put(u,"end",now+minutes*60000L);put(u,"minutes",minutes);

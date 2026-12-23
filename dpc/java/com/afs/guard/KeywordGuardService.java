@@ -55,6 +55,9 @@ public class KeywordGuardService extends AccessibilityService {
     private long uninstallOpeningUntil;
     private String lastLongClickPkg = "";
     private long lastLongClickAt;
+    /** 桌面/文件夹里见过的受管图标位置；挂起应用的弹窗里没有应用名，只能靠长按前缓存的位置对。 */
+    private final List<Object[]> launcherIcons = new ArrayList<Object[]>();
+    private long launcherIconsAt;
 
     /** 每个应用连续读到「零个字」的次数，到 3 次就记为「这个应用不给文字」。 */
     private final java.util.HashMap<String, Integer> emptyScans = new java.util.HashMap<String, Integer>();
@@ -114,6 +117,7 @@ public class KeywordGuardService extends AccessibilityService {
                     Log.i(Guard.TAG, "a11y launcher event type=" + type
                             + " changes=" + event.getContentChangeTypes());
                 }
+                rememberLauncherIcons();
                 maybeFrozenPopupUninstall(now, event.getWindowId());
             }
 
@@ -181,8 +185,15 @@ public class KeywordGuardService extends AccessibilityService {
         AccessibilityNodeInfo node = event.getSource();
         String label = nodeLabel(node, 0);
         if (node != null) node.recycle();
-        if (label.isEmpty()) return;
-        String pkg = Guard.managedPackageForLabel(this, label);
+        // ColorOS 的长按事件常常不带 source；和上面的日志路径一样退回事件文字/当前选中图标名。
+        if (label.isEmpty()) label = eventText(event);
+        if (label.isEmpty()) label = selectedLauncherLabel();
+        String pkg = label.isEmpty() ? null : Guard.managedPackageForLabel(this, label);
+        // 大文件夹里的图标没有可读标签；长按瞬间抓到的 focused 包名也可以直接用。
+        if (pkg == null && !lastLongClickPkg.isEmpty()
+                && System.currentTimeMillis() - lastLongClickAt <= 4000L) {
+            pkg = lastLongClickPkg;
+        }
         if (pkg == null) return;
         openDesktopUninstall(pkg);
     }
@@ -225,13 +236,68 @@ public class KeywordGuardService extends AccessibilityService {
         AccessibilityNodeInfo root = getRootInActiveWindow();
         if (root == null) return "";
         CharSequence pkg = root.getPackageName();
-        if (pkg == null || !pkg.toString().toLowerCase(java.util.Locale.ROOT).contains("launcher")) {
+        String pkgName = pkg == null ? "" : pkg.toString().toLowerCase(java.util.Locale.ROOT);
+        if (!pkgName.isEmpty() && !pkgName.contains("launcher")) {
             root.recycle();
             return "";
         }
         String label = selectedLabel(root, 0, new int[] { 0 });
         root.recycle();
         return label;
+    }
+
+    /** 把当前桌面窗口里带名字的受管图标位置记下来（弹窗一开图标就不可见了）。 */
+    private void rememberLauncherIcons() {
+        long now = System.currentTimeMillis();
+        if (now - launcherIconsAt < 300L) return;
+        launcherIconsAt = now;
+        java.util.Map<String, String> labels = managedLabels();
+        if (labels.isEmpty()) return;
+        AccessibilityNodeInfo root = getRootInActiveWindow();
+        if (root == null) return;
+        List<Object[]> found = new ArrayList<Object[]>();
+        collectIconSpots(root, labels, found, 0, new int[] { 0 });
+        root.recycle();
+        if (!found.isEmpty()) {
+            launcherIcons.clear();
+            launcherIcons.addAll(found);
+        }
+    }
+
+    private void collectIconSpots(AccessibilityNodeInfo node, java.util.Map<String, String> labels,
+                                  List<Object[]> found, int depth, int[] visited) {
+        if (node == null || depth > 14 || visited[0] > 900 || found.size() > 80) return;
+        visited[0]++;
+        String label = plainLabel(ownLabel(node));
+        String pkg = labels.get(label);
+        if (pkg != null) {
+            android.graphics.Rect rect = new android.graphics.Rect();
+            node.getBoundsInScreen(rect);
+            if (!rect.isEmpty()) found.add(new Object[] { pkg, new android.graphics.Rect(rect) });
+        }
+        int count = Math.min(node.getChildCount(), 24);
+        for (int i = 0; i < count; i++) {
+            AccessibilityNodeInfo child = null;
+            try { child = node.getChild(i); } catch (Throwable ignored) { }
+            collectIconSpots(child, labels, found, depth + 1, visited);
+            if (child != null) child.recycle();
+        }
+    }
+
+    /** 弹窗紧挨着被长按的图标；按边缘距离找最近的缓存图标。 */
+    private String nearestCachedIcon(android.graphics.Rect popup) {
+        if (launcherIcons.isEmpty() || System.currentTimeMillis() - launcherIconsAt > 60000L) return null;
+        String bestPkg = null;
+        long bestScore = Long.MAX_VALUE;
+        for (Object[] spot : launcherIcons) {
+            android.graphics.Rect icon = (android.graphics.Rect) spot[1];
+            int hGap = Math.max(0, Math.max(popup.left - icon.right, icon.left - popup.right));
+            if (hGap > 120) continue;
+            int vGap = Math.min(Math.abs(icon.bottom - popup.top), Math.abs(icon.top - popup.bottom));
+            long score = hGap * 3L + vGap;
+            if (score < bestScore) { bestScore = score; bestPkg = (String) spot[0]; }
+        }
+        return bestScore <= 280L ? bestPkg : null;
     }
 
     /**
@@ -269,14 +335,19 @@ public class KeywordGuardService extends AccessibilityService {
             CharSequence rootPkg = root.getPackageName();
             String rootPkgName = rootPkg == null
                     ? "" : rootPkg.toString().toLowerCase(java.util.Locale.ROOT);
-            if (!rootPkgName.contains("launcher")) {
+            // ColorOS 的 getWindows() 根节点经常报不出包名（null），只有在明确是别的应用时才跳过。
+            if (!rootPkgName.isEmpty() && !rootPkgName.contains("launcher")) {
                 root.recycle();
                 if (window != null) window.recycle();
                 continue;
             }
+            AccessibilityNodeInfo popupWrapper = findByViewId(root,
+                    "com.android.launcher:id/coui_popup_wrapper", 0, new int[] { 0 });
+            boolean hasPopupWrapper = popupWrapper != null;
+            if (popupWrapper != null) popupWrapper.recycle();
             boolean hasMenuText = containsAnyText(root, 0, new int[] { 0 },
-                    "应用锁", "卸载", "应用信息", "更多功能");
-            if (!hasMenuText) {
+                    "应用锁", "卸载", "应用信息", "应用详情", "更多功能");
+            if (!hasMenuText && !hasPopupWrapper) {
                 root.recycle();
                 if (window != null) window.recycle();
                 continue;
@@ -338,7 +409,8 @@ public class KeywordGuardService extends AccessibilityService {
                 }
                 if (root != null) {
                     CharSequence pkg = root.getPackageName();
-                    if (pkg != null && pkg.toString().equals("com.android.launcher")) {
+                    String pkgName = pkg == null ? "" : pkg.toString().toLowerCase(java.util.Locale.ROOT);
+                    if (pkgName.isEmpty() || pkgName.contains("launcher")) {
                         scoreIcon(root, popupBounds, labels, best, found, nearby, 0, new int[] { 0 });
                     }
                     root.recycle();
@@ -348,6 +420,10 @@ public class KeywordGuardService extends AccessibilityService {
         }
 
         String bestPkg = found[0];
+        if (bestPkg == null) {
+            bestPkg = nearestCachedIcon(popupBounds);
+            if (bestPkg != null) best[0] = 8888;
+        }
         if (bestPkg == null && !lastLongClickPkg.isEmpty()
                 && now - lastLongClickAt <= 4000L
                 && labels.containsValue(lastLongClickPkg)) {
@@ -385,12 +461,16 @@ public class KeywordGuardService extends AccessibilityService {
         }
     }
 
+    private static String plainLabel(String label) {
+        return Guard.unmarkedIconLabel(label);
+    }
+
     private java.util.Map<String, String> managedLabels() {
         java.util.HashMap<String, String> unique = new java.util.HashMap<String, String>();
         java.util.HashSet<String> duplicate = new java.util.HashSet<String>();
         for (String pkg : Guard.enforcedRules(this).keySet()) {
             if (pkg.equals(getPackageName())) continue;
-            String label = Guard.labelOf(getPackageManager(), pkg).trim();
+            String label = plainLabel(Guard.labelOf(getPackageManager(), pkg));
             if (label.isEmpty()) continue;
             String old = unique.put(label, pkg);
             if (old != null && !old.equals(pkg)) duplicate.add(label);
@@ -405,7 +485,7 @@ public class KeywordGuardService extends AccessibilityService {
                            int depth, int[] visited) {
         if (node == null || depth > 14 || visited[0] > 900) return;
         visited[0]++;
-        String label = ownLabel(node);
+        String label = plainLabel(ownLabel(node));
         if (!label.isEmpty()) {
             android.graphics.Rect icon = new android.graphics.Rect();
             node.getBoundsInScreen(icon);
@@ -460,7 +540,8 @@ public class KeywordGuardService extends AccessibilityService {
         visited[0]++;
         String label = ownLabel(node);
         if (label.length() > 0 && (label.contains("应用锁") || label.contains("卸载")
-                || label.contains("应用信息") || label.contains("更多功能"))) {
+                || label.contains("应用信息") || label.contains("应用详情")
+                || label.contains("更多功能"))) {
             android.graphics.Rect bounds = new android.graphics.Rect();
             node.getBoundsInScreen(bounds);
             if (!bounds.isEmpty()) {
@@ -620,7 +701,8 @@ public class KeywordGuardService extends AccessibilityService {
                 }
                 if (root != null) {
                     CharSequence pkg = root.getPackageName();
-                    if (pkg != null && pkg.toString().equals("com.android.launcher")) {
+                    String pkgName = pkg == null ? "" : pkg.toString().toLowerCase(java.util.Locale.ROOT);
+                    if (pkgName.isEmpty() || pkgName.contains("launcher")) {
                         collectFocusedPackages(root, labels, found, 0, new int[] { 0 });
                     }
                     root.recycle();
@@ -638,7 +720,7 @@ public class KeywordGuardService extends AccessibilityService {
         if (node == null || depth > 12 || visited[0] > 700) return;
         visited[0]++;
         if (node.isSelected() || node.isFocused() || node.isAccessibilityFocused()) {
-            String label = ownLabel(node);
+            String label = plainLabel(ownLabel(node));
             String pkg = labels.get(label);
             if (pkg != null) found.add(pkg);
         }

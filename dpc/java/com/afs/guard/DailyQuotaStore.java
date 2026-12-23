@@ -153,6 +153,60 @@ final class DailyQuotaStore {
     }
 
     /**
+     * 清零某一格今天的已用时间。
+     *
+     * <p>只动这一格的成员：每个成员各记一个新的计数起点（{@code counting_epochs}），
+     * 目标用量归零。下一次 {@link DailyQuotaData#advance} 从此刻起重算，不会把清零前的
+     * 前台用量补回来；配置、额度和其它格子都不动。</p>
+     *
+     * <p>这是放宽动作，界面只在调整时段内开放，和调小额度同一个窗口。</p>
+     */
+    static synchronized boolean resetGroupUsage(Context c,String groupId){
+        if(c==null||groupId==null||groupId.isEmpty())return false;
+        Calendar clock=GuardClock.now(c);
+        long now=clock.getTimeInMillis();
+        // 和调小额度同一个编辑窗口：清零是放宽动作，时段外连 store 都拒绝。
+        if(!DailyQuotaData.editable(clock,TimeWindow.start(c),TimeWindow.end(c)))
+            throw new IllegalStateException(T.f("清零要等调整时段 %s",TimeWindow.label(c)));
+        DailyQuotaData data=load(c,now);
+        String today=DayBoundary.key(c,now);
+        if(!today.equals(data.usage.optString("date"))){
+            refresh(c,true);
+            data=load(c,now);
+            if(!today.equals(data.usage.optString("date")))return false;
+        }
+        JSONObject group=null;
+        JSONArray groups=data.config.optJSONArray("groups");
+        if(groups==null)return false;
+        for(int i=0;i<groups.length();i++){
+            JSONObject candidate=groups.optJSONObject(i);
+            if(candidate!=null&&groupId.equals(candidate.optString("id"))){group=candidate;break;}
+        }
+        if(group==null)return false;
+        JSONArray apps=group.optJSONArray("apps");
+        if(apps==null||apps.length()==0)return false;
+        JSONObject targets=data.usage.optJSONObject("targets");
+        try{
+            if(targets==null){targets=new JSONObject();DailyQuotaData.put(data.usage,"targets",targets);}
+            JSONObject epochs=data.usage.optJSONObject("counting_epochs");
+            if(epochs==null){epochs=new JSONObject();DailyQuotaData.put(data.usage,"counting_epochs",epochs);}
+            for(int i=0;i<apps.length();i++){
+                String pkg=apps.optString(i);
+                if(pkg.isEmpty())continue;
+                DailyQuotaData.put(targets,pkg,0L);
+                DailyQuotaData.put(epochs,pkg,new JSONObject().put("at",now).put("used",0L));
+            }
+            DailyQuotaData.put(data.usage,"lastAt",now);
+        }catch(JSONException error){return false;}
+        if(!prefs(c).edit().putString("usage",data.usage.toString()).commit()){
+            writeFailed=true;
+            return false;
+        }
+        writeFailed=false;refreshed=0;signature="";StudyGate.invalidate(c);
+        return true;
+    }
+
+    /**
      * 把旧「全天限时」（{@link AppUsageQuota}，一只应用一份、天生不能共享）并进每日限额格子：
      * 每只应用各成一格（minutes 照搬），今天已经用掉的时间写进账本，然后清空旧表。
      *

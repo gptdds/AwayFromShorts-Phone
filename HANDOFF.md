@@ -1,5 +1,37 @@
 # 手机动效当前交接
 
+## 2026-12-14 时间限额日界回到「每日重置时间」+ 定时专注（1.92.112）
+
+用户反馈三件事：每日重置时间没有重置时间限额；禁忌卡要增加「在规定时间启动专注番茄钟」的自定义选项；番茄钟要增加定时专注模式，在规定时间启动专注番茄钟。
+
+1）日界：1.92.109 曾把 `DayBoundary.hour()/minute()` 改成跟随「调整时段」的起点，于是用户在「每日重置时间」里选 23:00 也不会影响时间限额（额度在其它时刻翻页，看起来就是没有重置）。本次把 `DayBoundary` 恢复成 `CheckinDay` 的兼容代理，打卡、番茄钟、屏幕使用、本地统计和时间限额重新共用同一个重置时刻；`DisciplineSection` 的说明文案同步改回。`TimeWindow.configuredStart` 只为那次改动存在，已删除。历史 release notes 1.92.92 记录的是当时的实现，未改写。
+
+2）定时专注：新增 `FocusSchedule`（`afs_focus_schedule`：enabled/hour/minute/minutes/days/last_fired）、`FocusScheduleReceiver` 和 `FocusScheduleDialog`。番茄钟页在时长预设下方新增一行「定时专注」，禁忌卡管理页的「认领时生效」卡片里新增「定时专注番茄钟」，两处打开同一个设置框（开始时间、专注时长 1–180 分钟、星期多选；默认每天 21:00、25 分钟）。保存后立即用 `setAlarmClock` 重排，精确闹钟不可用时退回 `setExactAndAllowWhileIdle` / `setAndAllowWhileIdle`。
+
+到点后 receiver 先按 `last_fired` 认领一次，再 `startActivity` 拉起 `ToolboxActivity`：`tool=pomodoro`、`focus_schedule_minutes=N`。页面在 onCreate/onNewIntent 里切到「专注模式」、按排期分钟数开始一轮，`onResume` 之后的 LockTask 照原路径锁机；`showWhenLocked/turnScreenOn` 只在定时启动时打开，用户手点进入的页面行为不变。已经在计时时不再重复启动。`BootReceiver`（开机、换时区、改时间、覆盖安装）会重排；总开关开启时 `GuardService` 的 30 秒节拍也会补排，并在 5 分钟容差内补发一次，超过不追。非设备所有者且拿不到悬浮窗时，后台启动会被系统静默拦下，此时补一条可点击的通知。
+
+3）额度看不见：`FreezeBoardActivity.usageCell()` 原先只把「至少有一个全天累计成员」的额度交给 `quotaRows()`。成员全部绑进冻结时段的额度（用户这台机器上的 BBPlayer 格子，含豆包 `com.larus.nova`）因此不会出现在「时间限额」页，而时段卡片又不显示额度卡，等于整格凭空消失。这是 1.70 起就有的过滤，只是这次豆包被拖进 00:00–06:00 后才被撞上。改为先收全部额度成员，再补旧的全天额度：所有额度都在「时间限额」页列出，页头说明仍写清「放进时段只累计时段内的用量」。
+
+4）额度清零：应“重置豆包这一格时间”的请求，新增 `DailyQuotaStore.resetGroupUsage()` 和额度长按菜单里的「清零今日用量」。只把该格成员的 `targets` 归零，并给每个成员写 `counting_epochs={at:now,used:0}`，下一次 `advance()` 从此刻起重算，不会把清零前的前台用量补回来；配置、额度和其它格子不动。和调小额度同一个编辑窗口：界面提示、确认入口和 `resetGroupUsage()` 本体三层都会拒绝时段外的清零。
+
+没有直接走 adb 写：这台机器的禁忌卡两项惩罚都开着，外部写入会记一次 AI 调整、延长冻结并把每个额度格子的已用时间再加 30 分钟，正好把刚清零的格子又推上去；App 内的清零按钮不属于外部调整，不计数、不罚时。
+
+5）自律规则入口：按用户要求删除「AI/外部调整」和「AI 调整协议」两行（`DisciplineSection.items` 及其两个对话框方法），SettingsActivity 里早已无人调用的同名死方法一并删除。审计计数（`AiAdjustmentStore`）、协议文本（`AiProtocol`）、AI 通道和罚时逻辑都不变，只是不再在自律规则页展示。
+
+6）冻结应用卸载：用户反馈「冻结的应用无法卸载」。根因是桌面长按依赖无障碍识别（ColorOS 长按事件常无 source，`maybeDesktopUninstall` 原先只读 source 标签，失败就直接返回），而且即使走到 `prepareUninstallTarget`，守护节拍 5–30 秒内会按规则把它重新挂起，用户还没点完系统卸载确认，应用又变回已暂停。修复：① `FreezeBoardActivity` 应用详情面板新增「卸载应用」，直接走 `DesktopUninstallActivity`，不再依赖桌面长按识别；② `Guard` 新增 3 分钟「卸载放行」标记（`holdUninstall/clearUninstallHold/uninstallHoldActive`），`applySerial` 在有效期内把该包按赦免处理，确认框关闭或取消后立刻清标记并重新套用规则；③ `maybeDesktopUninstall` 补上事件文字/当前选中图标名/长按瞬间 focused 包名的回退。随后实机用 Readest 长按复现：`a11y long-click` 有事件但 label 为空，`getWindows()` 返回的 launcher 窗口根包名是 `p=-`（null），于是 `maybeFrozenPopupUninstall` 里 `!rootPkgName.contains("launcher")` 把所有窗口都跳过了，弹窗识别从来没跑过；同时 ROM 菜单文字是「应用详情」不是「应用信息」。再修：窗口根包名为空时也接受（非空才要求含 launcher）、用 `coui_popup_wrapper` view id 或「应用详情/应用锁/卸载」任一文字识别弹窗、图标扫描和 focused 扫描同样接受空包名。实机用挂起的拼多多复现：弹窗只有「应用锁」，识别已命中 `com.xunmeng.pinduoduo` 并拉起 `DesktopUninstallActivity`，但 `UninstallerActivity` 在 `onCreate` 立刻 finish，日志写明 `Uid 10387 does not have android.permission.REQUEST_DELETE_PACKAGES or android.permission.DELETE_PACKAGES` —— 这才是「冻结应用无法卸载」的最后根因（Android 14+ 调系统卸载页需要该普通权限）。已在清单补 `<uses-permission android:name="android.permission.REQUEST_DELETE_PACKAGES" />`。另外「已停用」是 ColorOS 给挂起图标的角标前缀，`unmarkedIconLabel()` 先剥掉再比对；长按前缓存图标位置，弹窗开时按边缘距离找最近图标（score=8888）。
+
+7）重置后变灰：用户反馈「每次每日重置之后，屏幕就变灰了」。`Guard.applySerial` 和 `MainActivity.onPause` 原来把 `ST_PENDING` 也算作灰度条件；每日重置（23:00）一翻页，新一天目标必然未打卡，但此时学习联动时段（默认 22:00–23:00）已经结束，`StudyGate` 处于「待命」而不是「生效中」，按设计应退回纯时间表正常放行。第二次修正：`StudyGate.shouldHold` 自 1.91.19 起去掉了 20:00 判断、只要今天目标未完成就全天生效，所以单看 `ST_ACTIVE` 在 23:00 重置后仍为真。最终改为 `StudyGate.inStudySpan(ctx, now)`：整机灰度只在快照配置的「学习联动时段」（start–end，本地默认 22:00–23:00，支持跨午夜）内跟随闸门；重置翻页后时段已结束，屏幕恢复彩色。学习闸门的冻结判定不变，亮屏上限灰度不受影响。
+
+8）热爱卡/赦免卡：按用户要求把每周重置从周六 00:00 改到周日 00:00。`PenaltyStore.weekKey/weekStartMs` 与 `CardData.weekKey/weekKeyAt` 的 `Calendar.SATURDAY` 改为 `Calendar.SUNDAY`；赦免卡本来就用 `PenaltyStore` 的周界（跟随禁忌/打卡罚时），一起变成周日。界面与报错文案同步改「周日 00:00」。热爱卡解冻时长改为两小时：`MAX_REWARD_MINUTES` 60→120，`validate()` 的卡配置和用券记录上限改用 `MAX_REWARD_MINUTES`；新账本构造函数写入 `love_minutes_120` 标记，旧账本首次载入时一次性把现有热爱卡 minutes 升到 120 并落盘；编辑框默认 120、提示 1–120。测试同步更新（CardDataTest 125、PenaltyWeekTest 7、TemporaryPardonTest 54 全过）。
+
+9）赦免卡：排查「本周没用过赦免卡却显示 0 张」——`afs_temporary_pardon.xml` 当时是 `day_used_week=true, pardon_week=2026-12-20` 且没有 `day_start_at/day_end_at`，按用户要求把 `day_used_week` 清回 false。中间曾按「时赦免卡没了」补回时赦免卡 UI，随后用户明确表示「我不要时赦免卡」，已完整撤掉该入口（`CardManagementActivity` 恢复为只有日赦免卡；`TemporaryPardon` 内部保留但无界面入口）。
+
+验证：`bash dpc/test/run.sh` 全套离线回归通过（新增 `FocusScheduleTest` 34 项；Guard 207、DailyQuota 186、DayBoundary 33、FocusPlan 52、Translation 7637、Focus schedule 34 均通过，翻译表 3171/3171 = 100%）。
+
+构建时主工作区还带着并行任务未提交的改动（`rest_cards` PNG→WebP、CheckinActivity 删除 `grantLoveCaptureTarget` 等），不能直接拿来出货。因此在 `5e2e81c` 的干净 worktree 上只应用本次改动，再用与 `dpc/build.sh` 相同的手工流程（aidl→aapt2→javac→d8→zipalign→apksigner）构建原生 1.92.112 / 2572；`apksigner` 校验为固定发行证书 `0c047b4a…`，dex 内确认含 `FocusSchedule` 与 `focus_schedule`，`assets/rest_cards` 仍是 HEAD 的 PNG。制品已同步到根目录 `afs-guard.apk` 和 `dist/1.92.112/`，SHA-256 `e79fb915381b0dffa36c7d607d6dc6de76e92b3c16d62576dc21340c2c1d5fa8`。
+
+已用 `adb install -r` 覆盖安装到 PLR110，`dumpsys package` 版本 2572/1.92.112，`dumpsys device_policy` 仍为设备所有者，GuardService/KeywordGuardService 在跑；回拉手机上的 base.apk 与构建制品 SHA-256 完全一致，APK 清单里 `.FocusScheduleReceiver` 已注册。安装时用户正在使用其它应用，没有强行拉起界面，因此**番茄钟页/禁忌卡页的新行和设置框尚未做真机视觉验收**；定时到点的锁屏拉起、非 DO 的通知兜底也未在真机触发验证。
+
 ## 2026-11-02 学习页休眠与底栏切换增量
 
 用户要求直接由当前 Codex 修改，未派发 DS 或子代理。本次源码包含 MemoryActivity/QuizActivity 的休眠、图片任务取消、WebView 单实例暂停与中断加载恢复、后台 I/O 结果延后呈现；无变化且同日期首页复用，数据版本/学习联动设置变化后刷新。MemoryStore/QuizStore 在原锁内查询轻量进度、不暴露可变缓存；CheckinActivity 避免一次刷新重复 rebuildCards。数据格式和守卫规则未作本任务变更。

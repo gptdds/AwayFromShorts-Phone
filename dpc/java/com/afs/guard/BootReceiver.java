@@ -13,6 +13,8 @@ public class BootReceiver extends BroadcastReceiver {
     @Override
     public void onReceive(Context ctx, Intent intent) {
         GuardClock.pin(ctx);
+        // 定时专注的闹钟和冻结闹钟互相独立：总开关关掉时番茄钟定时仍要保留。
+        try { FocusSchedule.reschedule(ctx); } catch (RuntimeException ignored) { }
         MasterSwitch.rescheduleAutoOn(ctx);
         String action = intent == null ? "null" : intent.getAction();
         if (isBootLike(action)) FocusSession.resumeAfterBoot(ctx);

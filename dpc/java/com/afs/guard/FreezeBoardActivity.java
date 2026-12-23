@@ -914,10 +914,13 @@ public class FreezeBoardActivity extends ThemedActivity {
         reset.addView(text(DayBoundary.label(this),13,look.text2()));
         reset.setContentDescription(T.s("额度重置时刻 ")+DayBoundary.label(this));
         box.addView(reset);
-        List<String> allDay=new ArrayList<>();for(String pkg:DailyQuotaStore.packages(this))if(!rules.containsKey(pkg)||FreezeSlotStore.unassigned(rules.get(pkg)))allDay.add(pkg);
-        for(String pkg:rules.keySet())if(FreezeSlotStore.unassigned(rules.get(pkg))&&AppUsageQuota.minutes(this,pkg)>0&&!allDay.contains(pkg))allDay.add(pkg);
+        // 时间限额页必须列出每一个额度：成员全部绑进冻结时段时，额度并没有消失，
+        // 只是当天只按那段时段计时。以前这里只收「全天累计」的成员，整格都绑进时段的
+        // 额度（例如含豆包的 BBPlayer）就从这一页凭空消失了。
+        List<String> quotaApps=new ArrayList<>(DailyQuotaStore.packages(this));
+        for(String pkg:rules.keySet())if(FreezeSlotStore.unassigned(rules.get(pkg))&&AppUsageQuota.minutes(this,pkg)>0&&!quotaApps.contains(pkg))quotaApps.add(pkg);
         if(DailyQuotaStore.snapshot(this).groups().length()==0)box.addView(text(T.s("还没有额度。点右上角 ⋯ 新建一个单独额度或共享额度。"),12,look.text3()));
-        quotaRows(box,allDay);
+        quotaRows(box,quotaApps);
         box.setOnDragListener((v,e)->{if(e.getAction()==DragEvent.ACTION_DRAG_STARTED)return validDrag(e);if(e.getAction()==DragEvent.ACTION_DROP&&validDrag(e)){String pkg=(String)e.getLocalState();pendingDrop=()->moveToAllDay(pkg);return true;}if(e.getAction()==DragEvent.ACTION_DRAG_ENDED)finishDrag();return true;});slotsView.addView(box,gap(16));
     }
     private void moveToAllDay(String pkg){
@@ -1163,6 +1166,12 @@ public class FreezeBoardActivity extends ThemedActivity {
         TextView state=text(DailyQuotaStore.description(this,data,group),12,look.text2());
         state.setPadding(dp(4),dp(10),dp(4),dp(2));sheet.addView(state);
 
+        sheet.addView(panelSection(T.s("今日用量")));
+        panelGap(sheet,panelAction("↺",look.accent(),T.s("清零今日用量"),
+                quotaEditable()?T.s("只清这一格今天的已用时间，不动额度和成员")
+                        :T.f("清零要等调整时段 %s",TimeWindow.label(this)),
+                ()->confirmResetUsage(group)));
+
         sheet.addView(panelSection(T.s("或集")));
         boolean inOrSet=DailyQuotaData.hasOrGroup(group);
         panelGap(sheet,panelAction("⇄",inOrSet?look.green():look.accent(),
@@ -1203,6 +1212,34 @@ public class FreezeBoardActivity extends ThemedActivity {
         panelGap(sheet,panelAction("⌫",look.red(),T.s("删除这个额度"),T.s("今天已用时间保留，冻结规则仍会生效"),()->confirmRemove(group)));
 
         ThemeStore.dialog(this).setView(scroll).setNegativeButton(T.s("关闭"),null).show();
+    }
+
+    private void confirmResetUsage(final org.json.JSONObject group){
+        if(!quotaEditable()){
+            toast(T.f("清零要等调整时段 %s",TimeWindow.label(this)));
+            return;
+        }
+        final String id=group.optString("id");
+        final String name=group.optString("name");
+        ThemeStore.dialog(this)
+                .setTitle(T.s("清零今日用量？"))
+                .setMessage(T.f("只把「%s」今天的已用时间归零，额度和成员不变；其他格子不受影响。",
+                        name==null||name.isEmpty()?T.s("这一格"):name))
+                .setNegativeButton(T.s("取消"),null)
+                .setPositiveButton(T.s("清零"),(dialog,which)->{
+                    try{
+                        if(!DailyQuotaStore.resetGroupUsage(FreezeBoardActivity.this,id)){
+                            toast(T.s("清零失败，请重试"));
+                            return;
+                        }
+                        rebuild();
+                        applyRules();
+                        toast(T.s("今日用量已清零"));
+                    }catch(RuntimeException error){
+                        toast(error.getMessage());
+                    }
+                })
+                .show();
     }
 
     private void pickMergeTarget(final org.json.JSONObject from,final List<org.json.JSONObject> others){
@@ -1754,6 +1791,9 @@ public class FreezeBoardActivity extends ThemedActivity {
                     T.s("仅调整时段可调整；卸载后名单仍保留，额度和已用时间也不丢"),
                     () -> moveToLibrary(pkg)));
         }
+        panelGap(sheet, panelAction("⌫", look.red(), T.s("卸载应用"),
+                T.s("打开系统卸载确认；取消后自动恢复冻结，名单和已用时间保留"),
+                () -> { dismissApplicationPanel(); DesktopUninstallActivity.start(this, pkg); }));
 
         sheet.addView(panelSection(T.s("断网与修复")));
         boolean netSelected=NetBlockStore.packages(this).contains(pkg);

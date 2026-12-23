@@ -14,15 +14,16 @@ import java.util.TreeSet;
  * Weekly pardon cards managed from the passion-card page.
  *
  * <p>A day card pardons every managed app for a configurable duration
- * (12 hours by default). An hour card pardons
+ * (4 hours by default); three day cards are restored every week. An hour card pardons
  * up to three selected apps for four hours. Both are replenished together with
- * taboo penalties every Saturday at 00:00.</p>
+ * taboo penalties every Sunday at 00:00.</p>
  */
 public final class TemporaryPardon {
     static final String SP = "afs_temporary_pardon";
     public static final int MAX_HOUR_APPS = 3;
+    public static final int MAX_DAY_CARDS = 3;
     public static final long HOUR_DURATION_MS = 4L * 60L * 60L * 1000L;
-    public static final long DEFAULT_DAY_DURATION_MS = 12L * 60L * 60L * 1000L;
+    public static final long DEFAULT_DAY_DURATION_MS = 4L * 60L * 60L * 1000L;
     public static final long MIN_DAY_DURATION_MS = 60_000L;
     public static final long MAX_DAY_DURATION_MS = 24L * 60L * 60L * 1000L;
 
@@ -36,6 +37,8 @@ public final class TemporaryPardon {
     private static final String K_DAY_DURATION = "day_duration_ms";
     private static final String K_WEEK = "pardon_week";
     private static final String K_DAY_USED_WEEK = "day_used_week";
+    private static final String K_DAY_USED_COUNT = "day_used_count";
+    private static final String K_DAY_4H = "day_4h_v1";
     private static final String K_HOUR_USED_WEEK = "hour_used_week";
 
     private static final String LEGACY_START = "start";
@@ -184,8 +187,9 @@ public final class TemporaryPardon {
         long now = GuardClock.now(c).getTimeInMillis();
         SharedPreferences p = prefs(c);
         normalizeWeek(c, now);
-        if (p.getBoolean(K_DAY_USED_WEEK, false)) {
-            throw new IllegalStateException(T.s("本周的赦免卡已经用过，周六 00:00 后恢复"));
+        int used = usedDayCount(p);
+        if (used >= MAX_DAY_CARDS) {
+            throw new IllegalStateException(T.s("本周的赦免卡已用完，周日 00:00 后恢复"));
         }
         Window active = dayWindow(c);
         if (active != null && now < active.end) {
@@ -195,16 +199,22 @@ public final class TemporaryPardon {
         long end = now > Long.MAX_VALUE - duration
                 ? Long.MAX_VALUE : now + duration;
         if (!p.edit().putLong(K_DAY_START, now).putLong(K_DAY_END, end)
+                .putInt(K_DAY_USED_COUNT, Math.min(MAX_DAY_CARDS, used + 1))
                 .putBoolean(K_DAY_USED_WEEK, true)
                 .putString(K_WEEK, weekKey(c, now)).commit()) {
             throw new IllegalStateException(T.s("赦免卡未能保存"));
         }
     }
 
-    /** Current day-card duration; defaults to 12 hours. */
+    /** Current day-card duration; defaults to 4 hours. One-time upgrade forces 4h. */
     public static long dayDuration(Context c) {
         if (c == null) return DEFAULT_DAY_DURATION_MS;
-        return clampDayDuration(prefs(c).getLong(K_DAY_DURATION, DEFAULT_DAY_DURATION_MS));
+        SharedPreferences p = prefs(c);
+        if (!p.getBoolean(K_DAY_4H, false)) {
+            p.edit().putLong(K_DAY_DURATION, DEFAULT_DAY_DURATION_MS)
+                    .putBoolean(K_DAY_4H, true).commit();
+        }
+        return clampDayDuration(p.getLong(K_DAY_DURATION, DEFAULT_DAY_DURATION_MS));
     }
 
     static long clampDayDuration(long millis) {
@@ -250,7 +260,7 @@ public final class TemporaryPardon {
         SharedPreferences p = prefs(c);
         normalizeWeek(c, now);
         if (p.getBoolean(K_HOUR_USED_WEEK, false)) {
-            throw new IllegalStateException(T.s("本周的时赦免卡已经用过，周六 00:00 后恢复"));
+            throw new IllegalStateException(T.s("本周的时赦免卡已经用过，周日 00:00 后恢复"));
         }
         Window active = window(c);
         if (active != null && now < active.end) {
@@ -273,7 +283,17 @@ public final class TemporaryPardon {
         if (c == null) return false;
         long now = GuardClock.now(c).getTimeInMillis();
         normalizeWeek(c, now);
-        return !prefs(c).getBoolean(K_DAY_USED_WEEK, false);
+        return dayRemaining(usedDayCount(prefs(c))) > 0;
+    }
+
+    /** Remaining day cards from a used count (0..MAX_DAY_CARDS). */
+    static int dayRemaining(int used) {
+        return Math.max(0, MAX_DAY_CARDS - Math.max(0, used));
+    }
+
+    private static int usedDayCount(SharedPreferences p) {
+        if (p.contains(K_DAY_USED_COUNT)) return p.getInt(K_DAY_USED_COUNT, 0);
+        return p.getBoolean(K_DAY_USED_WEEK, false) ? 1 : 0;
     }
 
     public static boolean hourAvailable(Context c) {
@@ -289,7 +309,10 @@ public final class TemporaryPardon {
     }
 
     public static int dayCount(Context c) {
-        return count(dayAvailable(c));
+        if (c == null) return 0;
+        long now = GuardClock.now(c).getTimeInMillis();
+        normalizeWeek(c, now);
+        return dayRemaining(usedDayCount(prefs(c)));
     }
 
     public static int hourCount(Context c) {
@@ -313,6 +336,7 @@ public final class TemporaryPardon {
         String week = weekKey(c, now);
         if (week.equals(p.getString(K_WEEK, ""))) return;
         p.edit().putString(K_WEEK, week)
+                .putInt(K_DAY_USED_COUNT, 0)
                 .putBoolean(K_DAY_USED_WEEK, false)
                 .putBoolean(K_HOUR_USED_WEEK, false).commit();
     }
@@ -441,7 +465,7 @@ public final class TemporaryPardon {
     }
 
     static String editHint(Context c) {
-        return T.f("每周六 00:00 恢复一张赦免卡；覆盖全部应用 %s。可在调整时段自定义时长。",
+        return T.f("每周日 00:00 恢复 3 张赦免卡；每张覆盖全部应用 %s。可在调整时段自定义时长。",
                 dayDurationText(c));
     }
 

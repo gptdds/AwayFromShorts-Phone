@@ -74,7 +74,7 @@ final class PenaltyStore {
                 .putString(K_WEEK,week).putBoolean(K_WEEK_CLEAR_FIX,true).commit();
     }
 
-    /** The penalty week starts Saturday at 00:00 local time. */
+    /** The penalty week starts Sunday at 00:00 local time. */
     static String weekKey(Context c,long now){
         Calendar clock=GuardClock.now(c);
         clock.setTimeInMillis(now);
@@ -83,7 +83,7 @@ final class PenaltyStore {
 
     static String weekKey(Calendar clock){
         Calendar c=(Calendar)clock.clone();
-        int offset=(c.get(Calendar.DAY_OF_WEEK)-Calendar.SATURDAY+7)%7;
+        int offset=(c.get(Calendar.DAY_OF_WEEK)-Calendar.SUNDAY+7)%7;
         c.add(Calendar.DAY_OF_MONTH,-offset);
         c.set(Calendar.HOUR_OF_DAY,0);c.set(Calendar.MINUTE,0);
         c.set(Calendar.SECOND,0);c.set(Calendar.MILLISECOND,0);
@@ -93,7 +93,7 @@ final class PenaltyStore {
     static long weekStartMs(Context c,long now){
         Calendar clock=GuardClock.now(c);
         clock.setTimeInMillis(now);
-        int offset=(clock.get(Calendar.DAY_OF_WEEK)-Calendar.SATURDAY+7)%7;
+        int offset=(clock.get(Calendar.DAY_OF_WEEK)-Calendar.SUNDAY+7)%7;
         clock.add(Calendar.DAY_OF_MONTH,-offset);
         clock.set(Calendar.HOUR_OF_DAY,0);clock.set(Calendar.MINUTE,0);
         clock.set(Calendar.SECOND,0);clock.set(Calendar.MILLISECOND,0);

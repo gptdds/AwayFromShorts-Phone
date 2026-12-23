@@ -272,6 +272,24 @@ public final class StudyGate {
         return true;
     }
 
+    /**
+     * 是否落在配置的「学习联动时段」（快照里的 start–end，支持跨午夜）。
+     *
+     * <p>学习闸门本身在未完成时全天生效；但整机灰度只在联动时段内跟随闸门。
+     * 否则每日重置一翻页（默认 23:00），新一天的目标必然都还没打卡，屏幕会在
+     * 重置瞬间立刻变灰并一直灰到第二天打完卡。</p>
+     */
+    public static boolean inStudySpan(Context c, Calendar now) {
+        if (now == null) return false;
+        init(c);
+        Snapshot s = cached;
+        if (s == null || !s.valid || s.startMin < 0 || s.endMin < 0) return false;
+        int minute = now.get(Calendar.HOUR_OF_DAY) * 60 + now.get(Calendar.MINUTE);
+        if (s.startMin == s.endMin) return true;
+        if (s.startMin < s.endMin) return minute >= s.startMin && minute < s.endMin;
+        return minute >= s.startMin || minute < s.endMin;
+    }
+
     /** 下一次服务复查边界：当天 20:00 复查打卡罚时，或次日 00:00 更新学习日。 */
     static long nextCheckBoundaryMillis(Calendar now) {
         Calendar next = (Calendar) now.clone();

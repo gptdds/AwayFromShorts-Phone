@@ -19,8 +19,8 @@ public final class PenaltyWeekTest {
     }
 
     public static void main(String[] args) {
-        long weekStart = at(2026, 12, 5, 0, 0);
-        String current = "2026-12-05";
+        long weekStart = at(2026, 12, 6, 0, 0);
+        String current = "2026-12-06";
 
         ok(PenaltyStore.weekShouldClear("2026-11-29", current, false,
                         weekStart + 60_000L, weekStart),
@@ -40,9 +40,9 @@ public final class PenaltyWeekTest {
         ok(PenaltyStore.weekShouldClear("", current, false,
                         weekStart + 60_000L, weekStart),
                 "missing week key is treated as a new week");
-        ok(PenaltyStore.weekShouldClear("2026-12-05", "2026-12-12", false,
+        ok(PenaltyStore.weekShouldClear("2026-12-06", "2026-12-13", false,
                         weekStart + 7L * 24 * 3600_000L, weekStart + 7L * 24 * 3600_000L),
-                "next Saturday clears again");
+                "next Sunday clears again");
 
         System.out.println("Penalty week: " + checks + " checks passed");
     }

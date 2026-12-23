@@ -149,7 +149,7 @@ public class CardManagementActivity extends ThemedActivity {
         refreshRewardSummary();
         String today=CheckinDay.key(this,nowMs);
         wallet.addView(weeklyRow(data.usedInWeek(data.weekKeyAt(nowMs))));
-        hint(wallet,T.s("每张卡各自攒券；领取满 24 小时后才能使用，用一张即可解冻所有应用的时段冻结和使用限额，持续该卡设定的分钟数。每周最多兑换 1 张，周六 00:00 后恢复。")+(waiting>0?T.s(" 当前待解锁 ")+waiting+T.s(" 张。"):""));
+        hint(wallet,T.s("每张卡各自攒券；领取满 24 小时后才能使用，用一张即可解冻所有应用的时段冻结和使用限额，持续该卡设定的分钟数。每周最多兑换 1 张，周日 00:00 后恢复。")+(waiting>0?T.s(" 当前待解锁 ")+waiting+T.s(" 张。"):""));
         hint(wallet,T.s("最多累计 3 张，未使用 ")+data.tickets()+T.s(" 张。"));
         renderPardonCards();
         TextView use=button(body,T.s("使用一张热爱卡"),true,()->useTicket());use.setTag("reward_use");
@@ -163,7 +163,7 @@ public class CardManagementActivity extends ThemedActivity {
         LinearLayout box=card();
         box.addView(ui.title(T.s("赦免卡")));
         String duration=TemporaryPardon.dayDurationText(this);
-        hint(box,T.f("赦免卡跟随禁忌罚时，每周六 00:00 恢复一张。覆盖全部受管应用 %s。可在调整时段自定义时长。",duration));
+        hint(box,T.f("赦免卡跟随禁忌罚时，每周日 00:00 恢复 %d 张，每张 %s。覆盖全部受管应用，可在调整时段自定义时长。",TemporaryPardon.MAX_DAY_CARDS,duration));
         hint(box,T.f("赦免时长只在调整时段 %s 内可改；修改只影响下次使用。",TimeWindow.label(this)));
         dayPardonState=dynamicHint(box,"day_pardon_state");
         dayPardonDuration=button(box,T.f("赦免时长 · %s",duration),false,()->editDayPardonDuration());
@@ -172,6 +172,7 @@ public class CardManagementActivity extends ThemedActivity {
         dayPardonUse.setAlpha(TemporaryPardon.dayCount(this)>0?1f:.45f);
         refreshPardonSummary();
     }
+
     private void refreshPardonSummary(){
         if(dayPardonState==null)return;
         long now=GuardClock.now(this).getTimeInMillis();
@@ -186,7 +187,7 @@ public class CardManagementActivity extends ThemedActivity {
         }
     }
     private void useDayPardon(){
-        if(!TemporaryPardon.dayAvailable(this)){toast(T.s("本周的赦免卡已经用过，周六 00:00 后恢复"));return;}
+        if(!TemporaryPardon.dayAvailable(this)){toast(T.s("本周的赦免卡已用完，周日 00:00 后恢复"));return;}
         String duration=TemporaryPardon.dayDurationText(this);
         ThemeStore.dialog(this).setTitle(T.s("使用赦免卡？"))
                 .setMessage(T.f("将从现在起放行全部受管应用，持续 %s：冻结时段、时间限额、学习联动和罚时都暂时失效。断网规则保持原设置；电脑端强制模式与手动屏蔽仍优先。",duration))
@@ -258,7 +259,7 @@ public class CardManagementActivity extends ThemedActivity {
     private void editLove(String id){
         JSONObject c=id==null?null:CardStore.snapshot(this).find(id);LinearLayout box=new LinearLayout(this);box.setOrientation(LinearLayout.VERTICAL);box.setPadding(ui.dp(24),0,ui.dp(24),0);
         EditText title=new EditText(this);title.setHint(T.s("热爱名称"));title.setText(c==null?"":c.optString("title"));box.addView(title);
-        EditText minutes=new EditText(this);minutes.setInputType(2);minutes.setHint(T.s("每张券解冻分钟数 1–60"));minutes.setText(""+(c==null?60:c.optInt("minutes",60)));box.addView(minutes);
+        EditText minutes=new EditText(this);minutes.setInputType(2);minutes.setHint(T.s("每张券解冻分钟数 1–120"));minutes.setText(""+(c==null?120:c.optInt("minutes",120)));box.addView(minutes);
         if(id!=null){
             int shots=lovePhotos(id).size();
             TextView photos=new TextView(this);
@@ -275,7 +276,7 @@ public class CardManagementActivity extends ThemedActivity {
         if(id!=null)builder.setNeutralButton(T.s("移入回收站"),(d,w)->ThemeStore.dialog(this).setTitle(T.s("移入回收站？")).setMessage(T.s("已攒的券会保留。")).setNegativeButton(T.s("取消"),null).setPositiveButton(T.s("移入"),(a,b)->{CardStore.archive(this,id,true);render();}).show());
         final String cardId=id;
         AlertDialog dialog=builder.create();dialog.setOnShowListener(d->dialog.getButton(-1).setOnClickListener(v->{
-            int value;try{value=Integer.parseInt(minutes.getText().toString().trim());}catch(NumberFormatException e){toast(T.s("分钟数只能是 1–60"));return;}
+            int value;try{value=Integer.parseInt(minutes.getText().toString().trim());}catch(NumberFormatException e){toast(T.s("分钟数只能是 1–120"));return;}
             try{CardStore.saveLove(this,cardId,title.getText().toString(),value);dialog.dismiss();render();}catch(RuntimeException e){toast(e.getMessage());}
         }));dialog.show();
     }
@@ -370,7 +371,7 @@ public class CardManagementActivity extends ThemedActivity {
         if(data.usedOn(today)){toast(T.s("今天已经用过一张热爱券，明天再兑换"));return;}
         int usedThisWeek=data.usedInWeek(data.weekKeyAt(nowMs));
         if(usedThisWeek>=CardData.MAX_WEEKLY_TICKETS){
-            toast(T.s("本周已经用过热爱券，周六 00:00 后再兑换"));return;
+            toast(T.s("本周已经用过热爱券，周日 00:00 后再兑换"));return;
         }
         boolean lastWeeklyTicket=usedThisWeek==CardData.MAX_WEEKLY_TICKETS-1;
         List<String> ids=new ArrayList<>(),labels=new ArrayList<>();int waiting=0;
@@ -383,7 +384,7 @@ public class CardManagementActivity extends ThemedActivity {
                 String cardId=ids.get(w);
                 if(!lastWeeklyTicket){consumeLoveTicket(cardId);return;}
                 ThemeStore.dialog(this).setTitle(T.s("最后一次热爱券"))
-                    .setMessage(T.s("这是本周唯一一张热爱券，用完要到周六 00:00 后才能再次兑换。"))
+                    .setMessage(T.s("这是本周唯一一张热爱券，用完要到周日 00:00 后才能再次兑换。"))
                     .setPositiveButton(T.s("继续"),(first,which)->ThemeStore.dialog(this)
                         .setTitle(T.s("再次确认使用"))
                         .setMessage(T.s("确认现在使用本周唯一一张热爱券？"))

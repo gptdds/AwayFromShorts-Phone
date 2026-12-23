@@ -176,6 +176,8 @@ public class GuardService extends Service {
                 MemoReminder.rescheduleThrottled(GuardService.this);
                 // 待办定时同样靠守护节拍兜底重排；不参与冻结计算。
                 TodoReminder.rescheduleThrottled(GuardService.this);
+                // 定时专注的补发：闹钟被系统吞掉时，靠这条 30 秒节拍补一次。
+                try { FocusSchedule.sweep(GuardService.this); } catch (RuntimeException ignored) { }
                 // 冻结前 15 分钟的可选弹窗提醒（默认关）
                 try { FreezeWarn.tick(GuardService.this); } catch (RuntimeException ignored) { }
                 // apply 里要查使用记录（单次 186–538ms），绝不能占主线程：每 30 秒卡一下，

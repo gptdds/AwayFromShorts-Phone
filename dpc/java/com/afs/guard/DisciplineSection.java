@@ -8,7 +8,6 @@ import android.text.InputType;
 import android.widget.CheckBox;
 import android.widget.EditText;
 import android.widget.LinearLayout;
-import android.widget.ScrollView;
 import android.widget.TextView;
 import android.widget.Toast;
 
@@ -42,10 +41,6 @@ final class DisciplineSection {
         List<Item> out = new ArrayList<>();
         out.add(new Item(T.s("全局按星期停用"), FreezeWeekdayPolicy.summary(a),
                 () -> FreezeWeekdayPolicyDialog.show(a, ui, refresh)));
-        out.add(new Item(T.s("AI/外部调整"), AiAdjustmentStore.summary(a),
-                () -> showAiAdjustmentStats(a, ui)));
-        out.add(new Item(T.s("AI 调整协议"), T.s("查看内置协议文本"),
-                () -> showAiProtocol(a, ui)));
         out.add(new Item(T.s("学习联动绑定"), LearningBindings.summary(a),
                 () -> editLearningBindings(a, ui, refresh)));
         out.add(new Item(T.s("每日重置时间"), CheckinDay.label(a),
@@ -80,34 +75,10 @@ final class DisciplineSection {
                     refresh.run();
                 }, CheckinDay.hour(a), CheckinDay.minute(a), true);
         picker.setTitle(T.s("每日重置时间"));
-        picker.setMessage(T.s("每天到这个时刻，打卡、番茄钟、屏幕使用和本地统计翻到新的一天；时间额度改为跟随「调整时段」的起点重置。已写好的日期不会被改写。"));
+        picker.setMessage(T.s("每天到这个时刻，打卡、番茄钟、屏幕使用、本地统计和时间限额一起翻到新的一天；已写好的日期不会被改写。"));
         picker.show();
     }
 
-    private static void showAiAdjustmentStats(ThemedActivity a, Ui ui) {
-        ThemeStore.dialog(a)
-                .setTitle(T.s("AI/外部调整统计"))
-                .setMessage(AiAdjustmentStore.detail(a))
-                .setNeutralButton(T.s("查看协议"), (dialog, which) -> showAiProtocol(a, ui))
-                .setPositiveButton(T.s("知道了"), null)
-                .show();
-    }
-
-    private static void showAiProtocol(ThemedActivity a, Ui ui) {
-        ScrollView scroll = new ScrollView(a);
-        TextView text = new TextView(a);
-        text.setText(AiProtocol.read(a));
-        text.setTextSize(13);
-        text.setTextColor(ui.text());
-        text.setLineSpacing(ui.dp(3), 1f);
-        text.setPadding(ui.dp(20), ui.dp(12), ui.dp(20), ui.dp(12));
-        scroll.addView(text);
-        ThemeStore.dialog(a)
-                .setTitle(T.s("AI 调整协议"))
-                .setView(scroll)
-                .setPositiveButton(T.s("知道了"), null)
-                .show();
-    }
 
     private static void editScreenOnLimit(ThemedActivity a, Ui ui, Runnable refresh) {
         if (!requireQuotaEditWindow(a)) return;

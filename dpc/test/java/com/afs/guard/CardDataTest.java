@@ -11,7 +11,8 @@ public final class CardDataTest {
     private static void rewards(){
         long now=at(2026,10,27,10,0);CardData d=new CardData(now);
         long cooldown=CardData.CLAIM_COOLDOWN_MS;
-        rejects(()->d.saveLove(null,"练琴",0),"zero minutes rejected");rejects(()->d.saveLove(null,"练琴",61),"hard maximum enforced");
+        rejects(()->d.saveLove(null,"练琴",0),"zero minutes rejected");rejects(()->d.saveLove(null,"练琴",121),"hard maximum enforced");
+        check(d.saveLove(null,"两小时热爱",120).length()>0,"two-hour reward is accepted");
         String a=d.saveLove(null,"练琴",30),b=d.saveLove(null,"绘画",60);
         rejects(()->d.claim(a,now),"photo is required before claiming a ticket");
         check(d.claim(a,now,"photo-a.jpg"),"card A earns a ticket");
@@ -42,14 +43,14 @@ public final class CardDataTest {
         check(d.rewardUntil(tomorrow)==tomorrow+30*60000L,"unfreeze window ends after card minutes");
         rejects(()->d.use(b,tomorrow+60000L),"a second love use in the same week is rejected");
         check(d.tickets(b)==1,"the rejected weekly use does not consume another card's ticket");
-        long nextSaturday=at(2026,10,31,10,0);
-        check(d.use(b,nextSaturday)==60,"Saturday resets the weekly love-ticket limit");
+        long nextSunday=at(2026,11,1,10,0);
+        check(d.use(b,nextSunday)==60,"Sunday resets the weekly love-ticket limit");
         check(d.tickets(b)==0&&d.tickets()==1,"using a ticket after reset consumes it");
-        check(d.rewardUntil(nextSaturday)==nextSaturday+60*60000L,"new window uses that card's configured minutes");
-        check(d.rewardUntil(nextSaturday+60*60000L)==0,"window expires exactly at end");
-        check(d.use(a,at(2026,11,7,10,0))==30,"a later Saturday can spend the remaining ticket");
-        check(d.use(a,at(2026,11,8,10,0))==0,"no ticket remains after all unlocked cards are spent");
-        // 每周（周六起）最多兑换 1 张，跨周恢复
+        check(d.rewardUntil(nextSunday)==nextSunday+60*60000L,"new window uses that card's configured minutes");
+        check(d.rewardUntil(nextSunday+60*60000L)==0,"window expires exactly at end");
+        check(d.use(a,at(2026,11,8,10,0))==30,"a later Sunday can spend the remaining ticket");
+        check(d.use(a,at(2026,11,15,10,0))==0,"no ticket remains after all unlocked cards are spent");
+        // 每周（周日起）最多兑换 1 张，跨周恢复
         CardData wk=new CardData(now);String wc=wk.saveLove(null,"跑步",30);
         check(wk.claim(wc,at(2026,10,24,10,0),"w1.jpg"),"weekly fixture claim 1");
         check(wk.claim(wc,at(2026,10,25,10,0),"w2.jpg"),"weekly fixture claim 2");
@@ -57,10 +58,19 @@ public final class CardDataTest {
         rejects(()->wk.use(wc,at(2026,10,27,10,0)),"a second use in the same week is rejected");
         check(wk.usedInWeek(wk.weekKeyAt(at(2026,10,27,10,0)))==1,"weekly usage stays at one");
         rejects(()->wk.use(wc,at(2026,10,30,23,30)),
-                "Friday 23:30 does not reset before Saturday midnight");
+                "Friday 23:30 does not reset before Sunday midnight");
         check(wk.usedInWeek(wk.weekKeyAt(at(2026,10,30,23,30)))==1,
                 "real timestamp keeps Friday 23:30 in the current week");
-        check(wk.use(wc,at(2026,10,31,10,0))==30,"Saturday starts a new week for love tickets");
+        rejects(()->wk.use(wc,at(2026,10,31,23,59)),
+                "Saturday 23:59 still belongs to the current week");
+        check(wk.use(wc,at(2026,11,1,0,0))==30,"Sunday 00:00 starts a new week for love tickets");
+        // 旧账本没有 love_minutes_120 标记：载入时把所有热爱卡统一升到两小时
+        CardData oldMinutes=new CardData(now);oldMinutes.saveLove(null,"旧时长",45);
+        oldMinutes.db.remove("love_minutes_120");
+        CardData upgraded=new CardData(oldMinutes.db.toString());
+        check(upgraded.migrated,"missing two-hour marker triggers one-time migration");
+        check(upgraded.find(upgraded.love().optJSONObject(0).optString("id")).optInt("minutes")==120,"existing card minutes upgrade to 120");
+        check(new CardData(upgraded.db.toString()).find(upgraded.love().optJSONObject(0).optString("id")).optInt("minutes")==120,"upgraded minutes persist and do not re-migrate");
         // 旧抽奖账本迁移：earned 带 minutes、uses 带 refund/closed
         CardData legacyBase=new CardData(now);String oldId=legacyBase.saveLove(null,"旧卡",45);legacyBase.claim(oldId,now,"photo-old.jpg");
         JSONObject oldEntry=legacyBase.earned().optJSONObject(0);oldEntry.remove("used");MemoryData.put(oldEntry,"minutes",37);

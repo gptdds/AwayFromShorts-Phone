@@ -10,9 +10,10 @@ import java.util.Locale;
 /**
  * 每日额度的「一天」从几点开始。
  *
- * 额度日界跟随「调整时段」({@link TimeWindow}) 的起点：用户把调整时段设成
- * 07:00–08:00，额度就在每天 07:00 翻页。打卡/统计仍用 {@link CheckinDay}。
- * 读取的是配置值；总开关关闭时调整时段清零为 00:00，额度日界也随之为零点。
+ * 自 1.92.68 起与打卡、统计共用同一个重置时刻（「每日重置时间」），唯一的存储
+ * 在 {@link CheckinDay}（默认 23:00）；这里保留额度侧的函数名做兼容代理。
+ * 旧版的 {@code afs_day_boundary} 只在从未设置过打卡日界时迁移一次。
+ * 它与「调整时段」({@link TimeWindow}) 是两套独立配置，互不联动。
  * 注意：跨设备共享要求两边同一天翻页，若要改重置时刻必须同步电脑端。
  *
  * 语义只有一个：{@link #startMs(long, int)} 返回「此刻所属额度日的起点」。
@@ -37,7 +38,7 @@ public final class DayBoundary {
     }
 
     public static int hour(Context c) {
-        return TimeWindow.configuredStart(c) / 60;
+        return CheckinDay.hour(c);
     }
 
     public static boolean saveHour(Context c, int hour) {
@@ -45,7 +46,7 @@ public final class DayBoundary {
     }
 
     public static int minute(Context c) {
-        return TimeWindow.configuredStart(c) % 60;
+        return CheckinDay.minute(c);
     }
 
     public static boolean saveTime(Context c, int hour, int minute) {

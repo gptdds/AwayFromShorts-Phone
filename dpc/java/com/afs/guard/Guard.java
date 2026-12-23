@@ -563,7 +563,8 @@ public final class Guard {
         boolean anyBlocked = false;
         java.util.List<String> releaseBatch = new java.util.ArrayList<>();
         for (Map.Entry<String, Rule> entry : rules.entrySet()) {
-            boolean pardon=TemporaryPardon.active(ctx,entry.getKey(),now.getTimeInMillis());
+            boolean pardon=TemporaryPardon.active(ctx,entry.getKey(),now.getTimeInMillis())
+                    || uninstallHoldActive(ctx,entry.getKey(),now.getTimeInMillis());
             pardonActive=pardonActive||pardon;
             if (effectiveReason(ctx,entry.getKey(),entry.getValue(),keys.contains(entry.getKey()),gateHold,taboo,now,reward,pardon)!=0) {
                 anyBlocked = true;
@@ -588,8 +589,13 @@ public final class Guard {
             }
         }
 
-        // 学习闸门开启且今日未完成时，系统级灰度覆盖桌面和所有应用。
-        // 打卡完成即恢复彩色。需要 WRITE_SECURE_SETTINGS 权限。
+        // 学习闸门正在生效、且此刻在「学习联动时段」（快照 start–end）里时，
+        // 系统级灰度覆盖桌面和所有应用；打卡完成或时段结束即恢复彩色。
+        //
+        // 只在时段内灰：每日重置（默认 23:00）一翻页，新一天的目标必然都还没打卡，
+        // 如果把闸门的全天生效直接当成灰度，屏幕会在重置瞬间立刻变灰并一直灰到
+        // 第二天打完卡。学习闸门的冻结判定不变，仍然全天生效。
+        // 需要 WRITE_SECURE_SETTINGS 权限。
         int st = masterOn ? StudyGate.cardState(ctx, now) : StudyGate.ST_NONE;
         // 亮屏上限到点后同样整机灰度，和「今天没学完」共用同一条系统开关；
         // 每日亮屏上限启用时，GrayMode 独立按当日额度决定色度；学习冻结保持原判定。
@@ -597,7 +603,7 @@ public final class Guard {
         try { screenLimit = ScreenOnLimit.exceeded(ctx); }
         catch (RuntimeException error) { Log.w(TAG, "screen limit: " + error.getClass().getSimpleName()); }
         GrayMode.apply(ctx, screenLimit || (masterOn && !MainActivity.isHomeVisible()
-                && (st == StudyGate.ST_ACTIVE || st == StudyGate.ST_PENDING)));
+                && st == StudyGate.ST_ACTIVE && StudyGate.inStudySpan(ctx, now)));
 
         StringBuilder sb = new StringBuilder();
         int frozen = 0;
@@ -643,7 +649,8 @@ public final class Guard {
             }
             // 只有关键应用不受学习闸门牵连。
             boolean gateBlock = gateHold && !keys.contains(pkg);
-            boolean pardon=TemporaryPardon.active(ctx,pkg,now.getTimeInMillis());
+            boolean pardon=TemporaryPardon.active(ctx,pkg,now.getTimeInMillis())
+                    || uninstallHoldActive(ctx,pkg,now.getTimeInMillis());
             pardonActive=pardonActive||pardon;
             boolean block = effectiveReason(ctx,pkg,r,keys.contains(pkg),gateHold,taboo,now,reward,pardon)!=0;
             // 清掉旧版本可能留下的禁止卸载策略；冻结不等于禁止用户卸载。
@@ -855,6 +862,39 @@ public final class Guard {
      * 无障碍长按事件先把目标包临时放行，立刻交给系统 PackageInstaller；其它应用
      * 仍保持原冻结状态，不进入全局解冻。
      */
+    /**
+     * 卸载确认框开着期间保持解挂。
+     *
+     * <p>以前只解挂一次就走：守护节拍最快 5 秒就会按规则把它重新挂起，
+     * 用户还没点完系统卸载确认，应用已经又变成「已暂停」，卸载随之失败。
+     * 这里记一个短时放行标记，{@link #applySerial} 在有效期内把该包当作已赦免；
+     * 取消卸载后 {@link #clearUninstallHold} 立刻清掉并重新套用规则。</p>
+     */
+    private static final long UNINSTALL_HOLD_MS = 3L * 60L * 1000L;
+
+    static void holdUninstall(Context ctx, String pkg) {
+        if (ctx == null || pkg == null || pkg.isEmpty()) return;
+        ctx.getSharedPreferences("afs_status", Context.MODE_PRIVATE).edit()
+                .putString("uninstall_hold_pkg", pkg)
+                .putLong("uninstall_hold_until", System.currentTimeMillis() + UNINSTALL_HOLD_MS)
+                .apply();
+    }
+
+    static void clearUninstallHold(Context ctx, String pkg) {
+        if (ctx == null) return;
+        android.content.SharedPreferences sp = ctx.getSharedPreferences("afs_status", Context.MODE_PRIVATE);
+        if (pkg == null || pkg.equals(sp.getString("uninstall_hold_pkg", ""))) {
+            sp.edit().remove("uninstall_hold_pkg").remove("uninstall_hold_until").apply();
+        }
+    }
+
+    static boolean uninstallHoldActive(Context ctx, String pkg, long now) {
+        if (ctx == null || pkg == null) return false;
+        android.content.SharedPreferences sp = ctx.getSharedPreferences("afs_status", Context.MODE_PRIVATE);
+        return sp.getLong("uninstall_hold_until", 0L) > now
+                && pkg.equals(sp.getString("uninstall_hold_pkg", ""));
+    }
+
     static boolean prepareUninstallTarget(Context ctx, String pkg) {
         if (pkg == null || pkg.equals(ctx.getPackageName())) return false;
         if (!enforcedRules(ctx).containsKey(pkg)) return false;
@@ -866,21 +906,32 @@ public final class Guard {
             if (failed != null && failed.length > 0) return false;
             if (d.isApplicationHidden(a, pkg)) hide(d, a, pkg, false);
             clearUninstallIfBlocked(d, a, pkg);
+            holdUninstall(ctx, pkg);
             return true;
         } catch (Throwable error) {
+            clearUninstallHold(ctx, pkg);
             Log.w(TAG, "prepare uninstall failed: " + error.getClass().getSimpleName());
             return false;
         }
     }
 
     /** 桌面图标文字对应的唯一受管包；同名的多个应用宁可不处理，避免误删。 */
+    /** 桌面给已挂起应用加的角标文字（ColorOS 是「已停用」），比对前先剥掉。 */
+    static String unmarkedIconLabel(String label) {
+        String out = label == null ? "" : label.trim();
+        for (String prefix : new String[] { "已停用", "已暂停", "已冻结", "已禁用" }) {
+            if (out.startsWith(prefix)) { out = out.substring(prefix.length()).trim(); break; }
+        }
+        return out;
+    }
+
     static String managedPackageForLabel(Context ctx, String label) {
-        if (label == null || label.trim().isEmpty()) return null;
-        String wanted = label.trim();
+        String wanted = unmarkedIconLabel(label);
+        if (wanted.isEmpty()) return null;
         String found = null;
         for (String pkg : enforcedRules(ctx).keySet()) {
             if (pkg.equals(ctx.getPackageName())) continue;
-            String name = labelOf(ctx.getPackageManager(), pkg).trim();
+            String name = unmarkedIconLabel(labelOf(ctx.getPackageManager(), pkg));
             if (!name.equalsIgnoreCase(wanted)) continue;
             if (found != null && !found.equals(pkg)) return null;
             found = pkg;

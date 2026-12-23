@@ -459,8 +459,9 @@ public class MainActivity extends ThemedActivity {
         if(splash!=null){SplashView reveal=splash;splash=null;reveal.stop();ViewGroup parent=(ViewGroup)reveal.getParent();if(parent!=null)parent.removeView(reveal);LiveNavWindow.suppress(this,false);}
         super.onPause();
         MainActivity.leaveHome(this);
-        int state = StudyGate.cardState(this, Calendar.getInstance());
-        GrayMode.apply(this, state == StudyGate.ST_ACTIVE || state == StudyGate.ST_PENDING);
+        Calendar now = Calendar.getInstance();
+        int state = StudyGate.cardState(this, now);
+        GrayMode.apply(this, state == StudyGate.ST_ACTIVE && StudyGate.inStudySpan(this, now));
         handler.removeCallbacks(tick);
     }
 
