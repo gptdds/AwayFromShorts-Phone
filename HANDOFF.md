@@ -26,9 +26,11 @@
 
 9）赦免卡：排查「本周没用过赦免卡却显示 0 张」——`afs_temporary_pardon.xml` 当时是 `day_used_week=true, pardon_week=2026-12-20` 且没有 `day_start_at/day_end_at`，按用户要求把 `day_used_week` 清回 false。中间曾按「时赦免卡没了」补回时赦免卡 UI，随后用户明确表示「我不要时赦免卡」，已完整撤掉该入口（`CardManagementActivity` 恢复为只有日赦免卡；`TemporaryPardon` 内部保留但无界面入口）。
 
+11）赦免卡独立入口：用户要求「把赦免卡从热爱卡中剥离出来」。`CardManagementActivity` 新增 `pardon` 分类和 `pardon()` 页面（`base("赦免卡")` + 原 `renderPardonCards()`），不再在 `love()` 里嵌赦免卡；卡管理首页新增「赦免卡」行，副标题显示「每周日 00:00 恢复 3 张 · 当前 N 张可用」。
+
 验证：`bash dpc/test/run.sh` 全套离线回归通过（新增 `FocusScheduleTest` 34 项；Guard 207、DailyQuota 186、DayBoundary 33、FocusPlan 52、Translation 7637、Focus schedule 34 均通过，翻译表 3171/3171 = 100%）。
 
-构建时主工作区还带着并行任务未提交的改动（`rest_cards` PNG→WebP、CheckinActivity 删除 `grantLoveCaptureTarget` 等），不能直接拿来出货。因此在 `5e2e81c` 的干净 worktree 上只应用本次改动，再用与 `dpc/build.sh` 相同的手工流程（aidl→aapt2→javac→d8→zipalign→apksigner）构建原生 1.92.112 / 2572；`apksigner` 校验为固定发行证书 `0c047b4a…`，dex 内确认含 `FocusSchedule` 与 `focus_schedule`，`assets/rest_cards` 仍是 HEAD 的 PNG。制品已同步到根目录 `afs-guard.apk` 和 `dist/1.92.112/`，SHA-256 `e79fb915381b0dffa36c7d607d6dc6de76e92b3c16d62576dc21340c2c1d5fa8`。
+构建时主工作区还带着并行任务未提交的改动（`rest_cards` PNG→WebP、CheckinActivity 删除 `grantLoveCaptureTarget` 等），不能直接拿来出货。因此在 `5e2e81c` 的干净 worktree 上只应用本次改动，再用与 `dpc/build.sh` 相同的手工流程（aidl→aapt2→javac→d8→zipalign→apksigner）构建原生 1.92.112 / 2572；`apksigner` 校验为固定发行证书 `0c047b4a…`，dex 内确认含 `FocusSchedule` 与 `focus_schedule`，`assets/rest_cards` 仍是 HEAD 的 PNG。制品已同步到根目录 `afs-guard.apk` 和 `dist/1.92.112/`，SHA-256 `9ee40cfc7f1db8fc4ef687473a107ffde787d66bada25701bb4e2c5d625280c1`。
 
 已用 `adb install -r` 覆盖安装到 PLR110，`dumpsys package` 版本 2572/1.92.112，`dumpsys device_policy` 仍为设备所有者，GuardService/KeywordGuardService 在跑；回拉手机上的 base.apk 与构建制品 SHA-256 完全一致，APK 清单里 `.FocusScheduleReceiver` 已注册。安装时用户正在使用其它应用，没有强行拉起界面，因此**番茄钟页/禁忌卡页的新行和设置框尚未做真机视觉验收**；定时到点的锁屏拉起、非 DO 的通知兜底也未在真机触发验证。
 

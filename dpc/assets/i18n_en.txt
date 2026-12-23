@@ -2614,6 +2614,7 @@ yyyy年M月d日 HH:mm	MMM d, yyyy HH:mm
 每周	Weekly
 每周六 00:00 恢复一张赦免卡；覆盖全部应用 %s。可在调整时段自定义时长。	One pardon card is restored every Saturday at 00:00. It covers every app for %s. You can set the length inside the adjustment window.
 每周总结	Weekly summary
+每周日 00:00 恢复 %d 张 · 当前 %d 张可用	Restored %d every Sunday at 00:00 · %d available now
 每周日 00:00 恢复 3 张赦免卡；每张覆盖全部应用 %s。可在调整时段自定义时长。	Three pardon cards return every Sunday at 00:00; each covers all apps for %s. Duration can be customized during the adjustment window.
 每周日 00:00 恢复一张赦免卡；覆盖全部应用 %s。可在调整时段自定义时长。	One pardon card returns every Sunday at 00:00; covers all apps for %s. Duration can be customized during the adjustment window.
 每周日 00:00 恢复一张；最多选 3 个应用，放行 4 小时（冻结时段、时间限额、学习联动和罚时暂时失效）。	Restored one every Sunday at 00:00; pick up to 3 apps and pardon them for 4 hours (timed locks, usage quotas, study linkage and penalties are suspended).
