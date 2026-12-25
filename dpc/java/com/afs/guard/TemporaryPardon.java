@@ -38,6 +38,7 @@ public final class TemporaryPardon {
     private static final String K_WEEK = "pardon_week";
     private static final String K_DAY_USED_WEEK = "day_used_week";
     private static final String K_DAY_USED_COUNT = "day_used_count";
+    private static final String K_DAY_USED_TOTAL = "day_used_total";
     private static final String K_DAY_4H = "day_4h_v1";
     private static final String K_HOUR_USED_WEEK = "hour_used_week";
 
@@ -187,7 +188,8 @@ public final class TemporaryPardon {
         long now = GuardClock.now(c).getTimeInMillis();
         SharedPreferences p = prefs(c);
         normalizeWeek(c, now);
-        int used = usedDayCount(p);
+        int used = Math.min(MAX_DAY_CARDS, Math.max(0, usedDayCount(p)));
+        int total = totalUsed(p);
         if (used >= MAX_DAY_CARDS) {
             throw new IllegalStateException(T.s("本周的赦免卡已用完，周日 00:00 后恢复"));
         }
@@ -199,7 +201,8 @@ public final class TemporaryPardon {
         long end = now > Long.MAX_VALUE - duration
                 ? Long.MAX_VALUE : now + duration;
         if (!p.edit().putLong(K_DAY_START, now).putLong(K_DAY_END, end)
-                .putInt(K_DAY_USED_COUNT, Math.min(MAX_DAY_CARDS, used + 1))
+                .putInt(K_DAY_USED_COUNT, used + 1)
+                .putInt(K_DAY_USED_TOTAL, incrementTotal(total))
                 .putBoolean(K_DAY_USED_WEEK, true)
                 .putString(K_WEEK, weekKey(c, now)).commit()) {
             throw new IllegalStateException(T.s("赦免卡未能保存"));
@@ -294,6 +297,51 @@ public final class TemporaryPardon {
     private static int usedDayCount(SharedPreferences p) {
         if (p.contains(K_DAY_USED_COUNT)) return p.getInt(K_DAY_USED_COUNT, 0);
         return p.getBoolean(K_DAY_USED_WEEK, false) ? 1 : 0;
+    }
+
+    static int totalUsed(boolean hasStoredTotal, int storedTotal, int weeklyUsed) {
+        if (hasStoredTotal) return Math.max(0, storedTotal);
+        return Math.min(MAX_DAY_CARDS, Math.max(0, weeklyUsed));
+    }
+
+    static int incrementTotal(int total) {
+        return total < Integer.MAX_VALUE ? Math.max(0, total) + 1 : Integer.MAX_VALUE;
+    }
+
+    private static int totalUsed(SharedPreferences p) {
+        return totalUsed(p.contains(K_DAY_USED_TOTAL), p.getInt(K_DAY_USED_TOTAL, 0),
+                usedDayCount(p));
+    }
+
+    /** 本周已使用次数（0..MAX_DAY_CARDS）。 */
+    public static int dayUsedThisWeek(Context c) {
+        if (c == null) return 0;
+        long now = GuardClock.now(c).getTimeInMillis();
+        normalizeWeek(c, now);
+        return Math.min(MAX_DAY_CARDS, Math.max(0, usedDayCount(prefs(c))));
+    }
+
+    /** 累计使用赦免卡的次数，不随每周重置而清零。 */
+    public static int dayUsedTotal(Context c) {
+        if (c == null) return 0;
+        long now = GuardClock.now(c).getTimeInMillis();
+        normalizeWeek(c, now);
+        return totalUsed(prefs(c));
+    }
+
+    /** 重置本周赦免卡：恢复全部可用张数并结束当前生效中的日赦免，累计次数保留。 */
+    public static synchronized void resetDayWeek(Context c) {
+        if (c == null) return;
+        long now = GuardClock.now(c).getTimeInMillis();
+        SharedPreferences p = prefs(c);
+        int total = Math.max(totalUsed(p), usedDayCount(p));
+        if (!p.edit().putString(K_WEEK, weekKey(c, now))
+                .putInt(K_DAY_USED_COUNT, 0)
+                .putInt(K_DAY_USED_TOTAL, total)
+                .putBoolean(K_DAY_USED_WEEK, false)
+                .remove(K_DAY_START).remove(K_DAY_END).commit()) {
+            throw new IllegalStateException(T.s("赦免卡未能重置"));
+        }
     }
 
     public static boolean hourAvailable(Context c) {

@@ -127,6 +127,16 @@ public final class TemporaryPardonTest {
         check(TemporaryPardon.dayRemaining(1) == 2, "one use leaves two cards");
         check(TemporaryPardon.dayRemaining(3) == 0, "three uses exhaust the week");
         check(TemporaryPardon.dayRemaining(5) == 0, "over-count clamps at zero");
+        check(TemporaryPardon.totalUsed(false, 0, 2) == 2,
+                "legacy installs seed total usage from the current week");
+        check(TemporaryPardon.totalUsed(true, 7, 2) == 7,
+                "stored total usage wins over the weekly count");
+        check(TemporaryPardon.totalUsed(true, 0, 2) == 0,
+                "stored total usage is authoritative even when zero");
+        check(TemporaryPardon.incrementTotal(0) == 1, "first use records one");
+        check(TemporaryPardon.incrementTotal(2) == 3, "third use records three");
+        check(TemporaryPardon.incrementTotal(Integer.MAX_VALUE) == Integer.MAX_VALUE,
+                "total usage does not overflow");
         check(TemporaryPardon.MAX_DAY_DURATION_MS == 24L * 60 * 60 * 1000,
                 "day card can be stretched to one day");
         check(TemporaryPardon.MIN_DAY_DURATION_MS == 60_000L,
