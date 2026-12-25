@@ -7,6 +7,7 @@ import java.util.Calendar;
 import java.util.Collection;
 import java.util.Collections;
 import java.util.LinkedHashSet;
+import java.util.Locale;
 import java.util.Set;
 import java.util.TreeSet;
 
@@ -39,6 +40,10 @@ public final class TemporaryPardon {
     private static final String K_DAY_USED_WEEK = "day_used_week";
     private static final String K_DAY_USED_COUNT = "day_used_count";
     private static final String K_DAY_USED_TOTAL = "day_used_total";
+    private static final String K_DAY_USED_MONTH = "day_used_month";
+    private static final String K_DAY_MONTH_KEY = "day_month_key";
+    private static final String K_DAY_USED_YEAR = "day_used_year";
+    private static final String K_DAY_YEAR_KEY = "day_year_key";
     private static final String K_DAY_4H = "day_4h_v1";
     private static final String K_HOUR_USED_WEEK = "hour_used_week";
 
@@ -190,6 +195,12 @@ public final class TemporaryPardon {
         normalizeWeek(c, now);
         int used = Math.min(MAX_DAY_CARDS, Math.max(0, usedDayCount(p)));
         int total = totalUsed(p);
+        Calendar clock = GuardClock.now(c);
+        clock.setTimeInMillis(now);
+        String month = monthKey(clock);
+        String year = yearKey(clock);
+        int monthUsed = currentPeriodCount(p, K_DAY_MONTH_KEY, K_DAY_USED_MONTH, month, total);
+        int yearUsed = currentPeriodCount(p, K_DAY_YEAR_KEY, K_DAY_USED_YEAR, year, total);
         if (used >= MAX_DAY_CARDS) {
             throw new IllegalStateException(T.s("本周的赦免卡已用完，周日 00:00 后恢复"));
         }
@@ -203,6 +214,10 @@ public final class TemporaryPardon {
         if (!p.edit().putLong(K_DAY_START, now).putLong(K_DAY_END, end)
                 .putInt(K_DAY_USED_COUNT, used + 1)
                 .putInt(K_DAY_USED_TOTAL, incrementTotal(total))
+                .putString(K_DAY_MONTH_KEY, month)
+                .putInt(K_DAY_USED_MONTH, incrementTotal(monthUsed))
+                .putString(K_DAY_YEAR_KEY, year)
+                .putInt(K_DAY_USED_YEAR, incrementTotal(yearUsed))
                 .putBoolean(K_DAY_USED_WEEK, true)
                 .putString(K_WEEK, weekKey(c, now)).commit()) {
             throw new IllegalStateException(T.s("赦免卡未能保存"));
@@ -321,7 +336,7 @@ public final class TemporaryPardon {
         return Math.min(MAX_DAY_CARDS, Math.max(0, usedDayCount(prefs(c))));
     }
 
-    /** 累计使用赦免卡的次数，不随每周重置而清零。 */
+    /** 累计使用赦免卡的次数，不随周/月/年重置而清零。 */
     public static int dayUsedTotal(Context c) {
         if (c == null) return 0;
         long now = GuardClock.now(c).getTimeInMillis();
@@ -329,19 +344,62 @@ public final class TemporaryPardon {
         return totalUsed(prefs(c));
     }
 
-    /** 重置本周赦免卡：恢复全部可用张数并结束当前生效中的日赦免，累计次数保留。 */
-    public static synchronized void resetDayWeek(Context c) {
-        if (c == null) return;
+    static int periodCount(boolean samePeriod, int stored) {
+        return samePeriod ? Math.max(0, stored) : 0;
+    }
+
+    private static int currentPeriodCount(SharedPreferences p, String keyName,
+                                          String countName, String currentKey, int legacyTotal) {
+        String storedKey = p.getString(keyName, "");
+        if (storedKey.isEmpty()) return Math.max(0, legacyTotal);
+        return periodCount(currentKey.equals(storedKey), p.getInt(countName, 0));
+    }
+
+    static String monthKey(Calendar clock) {
+        return String.format(Locale.US, "%04d-%02d",
+                clock.get(Calendar.YEAR), clock.get(Calendar.MONTH) + 1);
+    }
+
+    static String yearKey(Calendar clock) {
+        return String.format(Locale.US, "%04d", clock.get(Calendar.YEAR));
+    }
+
+    /** 本月使用赦免卡的次数；跨月后自动从 0 重新统计，总计保留。 */
+    public static int dayUsedMonth(Context c) {
+        if (c == null) return 0;
         long now = GuardClock.now(c).getTimeInMillis();
+        normalizeWeek(c, now);
         SharedPreferences p = prefs(c);
-        int total = Math.max(totalUsed(p), usedDayCount(p));
-        if (!p.edit().putString(K_WEEK, weekKey(c, now))
-                .putInt(K_DAY_USED_COUNT, 0)
-                .putInt(K_DAY_USED_TOTAL, total)
-                .putBoolean(K_DAY_USED_WEEK, false)
-                .remove(K_DAY_START).remove(K_DAY_END).commit()) {
-            throw new IllegalStateException(T.s("赦免卡未能重置"));
+        Calendar clock = GuardClock.now(c);
+        clock.setTimeInMillis(now);
+        String current = monthKey(clock);
+        if (!p.contains(K_DAY_MONTH_KEY)) {
+            int legacy = totalUsed(p);
+            p.edit().putString(K_DAY_MONTH_KEY, current)
+                    .putInt(K_DAY_USED_MONTH, legacy).commit();
+            return legacy;
         }
+        return periodCount(current.equals(p.getString(K_DAY_MONTH_KEY, "")),
+                p.getInt(K_DAY_USED_MONTH, 0));
+    }
+
+    /** 本年使用赦免卡的次数；跨年后自动从 0 重新统计，总计保留。 */
+    public static int dayUsedYear(Context c) {
+        if (c == null) return 0;
+        long now = GuardClock.now(c).getTimeInMillis();
+        normalizeWeek(c, now);
+        SharedPreferences p = prefs(c);
+        Calendar clock = GuardClock.now(c);
+        clock.setTimeInMillis(now);
+        String current = yearKey(clock);
+        if (!p.contains(K_DAY_YEAR_KEY)) {
+            int legacy = totalUsed(p);
+            p.edit().putString(K_DAY_YEAR_KEY, current)
+                    .putInt(K_DAY_USED_YEAR, legacy).commit();
+            return legacy;
+        }
+        return periodCount(current.equals(p.getString(K_DAY_YEAR_KEY, "")),
+                p.getInt(K_DAY_USED_YEAR, 0));
     }
 
     public static boolean hourAvailable(Context c) {

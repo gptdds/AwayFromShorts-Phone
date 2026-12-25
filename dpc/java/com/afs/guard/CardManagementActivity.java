@@ -21,7 +21,7 @@ public class CardManagementActivity extends ThemedActivity {
     private String entranceCategory;
     private Bundle categoryScroll=new Bundle();private boolean resumedOnce;
     private boolean resumed;
-    private TextView linkageState,linkageElapsed,rewardRemaining,dayPardonState,dayPardonUse,dayPardonDuration;
+    private TextView linkageState,linkageElapsed,rewardRemaining,dayPardonState,dayPardonStats,dayPardonUse,dayPardonDuration;
     private final Handler linkageHandler=new Handler(Looper.getMainLooper());
     private final Runnable linkageTick=new Runnable(){
         public void run(){
@@ -56,7 +56,7 @@ public class CardManagementActivity extends ThemedActivity {
     private void render(){
         stopLinkageRefresh();
         linkageState=null;linkageElapsed=null;rewardRemaining=null;
-        dayPardonState=null;dayPardonUse=null;dayPardonDuration=null;
+        dayPardonState=null;dayPardonStats=null;dayPardonUse=null;dayPardonDuration=null;
         if(renderedCategory!=null)categoryScroll.putBundle(renderedCategory,PageScrollState.capture(this));
         try{if("love".equals(category))love();else if("pardon".equals(category))pardon();else if("summary".equals(category))summary();else if("checkin".equals(category))checkinSettings();else home();}
         catch(RuntimeException e){base(T.s("卡管理"));hint(body,e.getMessage());}
@@ -81,7 +81,7 @@ public class CardManagementActivity extends ThemedActivity {
         refreshLinkageSummary();
         row(T.s("打卡设置"),T.s("外观 · 字体 · 同步 · 上传"),()->{category="checkin";render();});
         row(T.s("热爱卡"),T.s("完成攒券，用券解冻时段冻结"),()->{category="love";render();});
-        row(T.s("赦免卡"),T.f("每周日 00:00 恢复 %d 张 · 当前 %d 张可用 · 累计使用 %d 次",TemporaryPardon.MAX_DAY_CARDS,TemporaryPardon.dayCount(this),TemporaryPardon.dayUsedTotal(this)),()->{category="pardon";render();});
+        row(T.s("赦免卡"),T.f("每周日 00:00 恢复 %d 张 · 当前 %d 张可用 · 周 %d 次 · 月 %d 次 · 年 %d 次 · 总计 %d 次",TemporaryPardon.MAX_DAY_CARDS,TemporaryPardon.dayCount(this),TemporaryPardon.dayUsedThisWeek(this),TemporaryPardon.dayUsedMonth(this),TemporaryPardon.dayUsedYear(this),TemporaryPardon.dayUsedTotal(this)),()->{category="pardon";render();});
         row(T.s("记忆卡"),T.s("抽取、学习计划、学科与卡片"),()->startActivity(new Intent(this,MemoryActivity.class).putExtra(EXTRA_MANAGE,true)));
         row(T.s("刷题卡"),T.s("每日目标、学习联动与题库"),()->startActivity(new Intent(this,QuizActivity.class).putExtra(EXTRA_MANAGE,true)));
         row(T.s("目标卡"),T.s("创建目标、默认完成量与卡面设置"),()->startActivity(new Intent(this,CheckinActivity.class).putExtra(CheckinActivity.EXTRA_OPEN,"manage").putExtra(EXTRA_MANAGE,true)));
@@ -170,11 +170,11 @@ public class CardManagementActivity extends ThemedActivity {
         hint(box,T.f("赦免卡跟随禁忌罚时，每周日 00:00 恢复 %d 张，每张 %s。覆盖全部受管应用，可在调整时段自定义时长。",TemporaryPardon.MAX_DAY_CARDS,duration));
         hint(box,T.f("赦免时长只在调整时段 %s 内可改；修改只影响下次使用。",TimeWindow.label(this)));
         dayPardonState=dynamicHint(box,"day_pardon_state");
+        dayPardonStats=dynamicHint(box,"day_pardon_stats");
         dayPardonDuration=button(box,T.f("赦免时长 · %s",duration),false,()->editDayPardonDuration());
         dayPardonDuration.setTag("pardon_duration");
         dayPardonUse=button(box,T.s("使用赦免卡"),true,()->useDayPardon());
         dayPardonUse.setAlpha(TemporaryPardon.dayCount(this)>0?1f:.45f);
-        button(box,T.s("重置本周赦免卡"),false,()->resetWeekPardon());
         refreshPardonSummary();
     }
 
@@ -184,9 +184,10 @@ public class CardManagementActivity extends ThemedActivity {
         TemporaryPardon.Window day=TemporaryPardon.dayWindow(this);
         if(dayPardonState!=null){
             int count=TemporaryPardon.dayCount(this);
-            String text=T.f("赦免卡 · 本周剩余 %d 张 · 已用 %d 次 · 累计使用 %d 次",count,TemporaryPardon.dayUsedThisWeek(this),TemporaryPardon.dayUsedTotal(this));
+            String text=T.f("赦免卡 · 本周剩余 %d 张",count);
             if(day!=null&&now<day.end)text+=T.s(" · 全部应用剩余 ")+FocusPlan.human(day.end-now);
             setTextIfChanged(dayPardonState,text);
+            setTextIfChanged(dayPardonStats,T.f("使用统计 · 周 %d 次 · 月 %d 次 · 年 %d 次 · 总计 %d 次",TemporaryPardon.dayUsedThisWeek(this),TemporaryPardon.dayUsedMonth(this),TemporaryPardon.dayUsedYear(this),TemporaryPardon.dayUsedTotal(this)));
             setAlphaIfChanged(dayPardonUse,count>0?1f:.45f);
             setTextIfChanged(dayPardonDuration,T.f("赦免时长 · %s",TemporaryPardon.dayDurationText(this)));
         }
@@ -201,17 +202,6 @@ public class CardManagementActivity extends ThemedActivity {
                     TemporaryPardon.useDay(this);
                     Guard.applyAsync(this);
                     toast(T.f("赦免卡已生效，全部受管应用覆盖 %s",duration));
-                    render();
-                }).show();
-    }
-    private void resetWeekPardon(){
-        ThemeStore.dialog(this).setTitle(T.s("重置本周赦免卡？"))
-                .setMessage(T.f("将恢复本周 %d 张可用赦免卡并结束当前生效中的赦免；累计使用次数保留。",TemporaryPardon.MAX_DAY_CARDS))
-                .setNegativeButton(T.s("取消"),null)
-                .setPositiveButton(T.s("确认重置"),(d,w)->{
-                    TemporaryPardon.resetDayWeek(this);
-                    Guard.applyAsync(this);
-                    toast(T.f("本周赦免卡已重置，当前 %d 张可用",TemporaryPardon.MAX_DAY_CARDS));
                     render();
                 }).show();
     }

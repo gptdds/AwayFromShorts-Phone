@@ -137,6 +137,21 @@ public final class TemporaryPardonTest {
         check(TemporaryPardon.incrementTotal(2) == 3, "third use records three");
         check(TemporaryPardon.incrementTotal(Integer.MAX_VALUE) == Integer.MAX_VALUE,
                 "total usage does not overflow");
+        check("2026-12".equals(TemporaryPardon.monthKey(
+                        calendar(2026, Calendar.DECEMBER, 25, 22, 0))),
+                "month key renders the current year and month");
+        check("2027-01".equals(TemporaryPardon.monthKey(
+                        calendar(2027, Calendar.JANUARY, 1, 0, 0))),
+                "month key pads a single-digit month");
+        check("2027".equals(TemporaryPardon.yearKey(
+                        calendar(2027, Calendar.JANUARY, 1, 0, 0))),
+                "year key renders the current year");
+        check(TemporaryPardon.periodCount(true, 4) == 4,
+                "same-period usage is shown");
+        check(TemporaryPardon.periodCount(false, 4) == 0,
+                "different-period usage resets to zero");
+        check(TemporaryPardon.periodCount(true, -3) == 0,
+                "negative period usage clamps to zero");
         check(TemporaryPardon.MAX_DAY_DURATION_MS == 24L * 60 * 60 * 1000,
                 "day card can be stretched to one day");
         check(TemporaryPardon.MIN_DAY_DURATION_MS == 60_000L,

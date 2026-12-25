@@ -3844,11 +3844,7 @@ yyyy年M月d日 HH:mm	MMM d, yyyy HH:mm
 ？	?
 📊 	📊 
 📊 屏幕使用统计	📊 Screen time stats
-每周日 00:00 恢复 %d 张 · 当前 %d 张可用 · 累计使用 %d 次	Restored %d every Sunday at 00:00 · %d available now · %d used in total
 赦免卡 · 本周剩余 %d 张 · 已用 %d 次 · 累计使用 %d 次	Pardon cards · %d left this week · %d used this week · %d used in total
-重置本周赦免卡	Reset this week's pardon cards
-重置本周赦免卡？	Reset this week's pardon cards?
-将恢复本周 %d 张可用赦免卡并结束当前生效中的赦免；累计使用次数保留。	This restores all %d pardon cards for this week and ends any active pardon; cumulative usage stays recorded.
-确认重置	Reset
-本周赦免卡已重置，当前 %d 张可用	This week's pardon cards have been reset; %d available now
-赦免卡未能重置	Could not reset the pardon cards
+赦免卡 · 本周剩余 %d 张	Pardon cards · %d left this week
+使用统计 · 周 %d 次 · 月 %d 次 · 年 %d 次 · 总计 %d 次	Usage · week %d · month %d · year %d · total %d
+每周日 00:00 恢复 %d 张 · 当前 %d 张可用 · 周 %d 次 · 月 %d 次 · 年 %d 次 · 总计 %d 次	Restored %d every Sunday at 00:00 · %d available now · week %d · month %d · year %d · total %d
