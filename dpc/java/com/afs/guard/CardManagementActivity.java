@@ -141,7 +141,7 @@ public class CardManagementActivity extends ThemedActivity {
         row(T.s("同步设置"),SyncSettings.state(this),()->SyncSettings.show(this));
         row(T.s("上传打卡数据"),T.s("手动上传最新本机台账"),()->{toast(T.s("正在上传"));new Thread(()->{boolean ok=Hub.pushNowSync(this);runOnUiThread(()->toast(ok?T.s("已上传 ")+SyncSettings.at(this)+" · rev "+Hub.ledgerRev(this):(SyncConfig.configured(this)?T.s("上传失败，检查网络后重试"):T.s("云端同步未启用或已暂停，请点「同步设置」"))));},"afs-card-upload").start();});
     }
-    private void row(String title,String description,Runnable action){LinearLayout box=card();TextView t=ui.title(title+"  ›");SwissTypography.role(t,SwissTypography.Role.SECTION);box.addView(t);hint(box,description);String[] types={T.s("目标卡"),T.s("禁忌卡"),T.s("记忆卡"),T.s("刷题卡"),T.s("热爱卡"),T.s("总结卡")};for(int i=0;i<types.length;i++)if(types[i].equals(title))CardPalette.apply(box,i,false);box.setOnClickListener(v->{try{action.run();}catch(RuntimeException e){toast(e.getMessage());}});}
+    private void row(String title,String description,Runnable action){LinearLayout box=card();TextView t=ui.title(title+"  ›");SwissTypography.role(t,SwissTypography.Role.SECTION);box.addView(t);hint(box,description);int palette=-1;if(T.s("目标卡").equals(title))palette=CardPalette.GOAL;else if(T.s("禁忌卡").equals(title))palette=CardPalette.TABOO;else if(T.s("记忆卡").equals(title))palette=CardPalette.MEMORY;else if(T.s("刷题卡").equals(title))palette=CardPalette.QUIZ;else if(T.s("热爱卡").equals(title))palette=CardPalette.LOVE;else if(T.s("总结卡").equals(title))palette=CardPalette.SUMMARY;else if(T.s("赦免卡").equals(title))palette=CardPalette.PARDON;if(palette>=0)CardPalette.apply(box,palette,false);box.setOnClickListener(v->{try{action.run();}catch(RuntimeException e){toast(e.getMessage());}});}
     private void love(){
         base(T.s("热爱卡"));Calendar now=GuardClock.now(this);CardData data=CardStore.snapshot(this);
         long nowMs=now.getTimeInMillis();int available=data.availableTickets(nowMs),waiting=data.waitingTickets(nowMs);
@@ -165,6 +165,7 @@ public class CardManagementActivity extends ThemedActivity {
     }
     private void renderPardonCards(){
         LinearLayout box=card();
+        CardPalette.apply(box,CardPalette.PARDON,false);
         String duration=TemporaryPardon.dayDurationText(this);
         hint(box,T.f("赦免卡跟随禁忌罚时，每周日 00:00 恢复 %d 张，每张 %s。覆盖全部受管应用，可在调整时段自定义时长。",TemporaryPardon.MAX_DAY_CARDS,duration));
         hint(box,T.f("赦免时长只在调整时段 %s 内可改；修改只影响下次使用。",TimeWindow.label(this)));
