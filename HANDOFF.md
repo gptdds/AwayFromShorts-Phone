@@ -10,7 +10,7 @@
 
 验证：`bash dpc/test/run.sh` 全套离线回归通过（Translation 7721 checks；TemporaryPardon 65 项）。
 
-构建：在基于 `73d65db` 的干净 worktree 上只应用本次改动，按 `dpc/build.sh` 同流程（aidl→aapt2→javac→d8→zipalign→apksigner）构建 1.92.113 / 2573；`apksigner` 校验为固定发行证书 `0c047b4a…`。制品已同步到根目录 `afs-guard.apk`、`dist/1.92.113/` 与 outputs/，SHA-256 `ca5437d569de66d24309f8e6ca709f82c6ab04bc7ccd12e205e99930841960bb`。当前 adb 无在线设备，尚未安装到手机；连上后需 `adb install -r` 并回拉校验，安装后在手机端可用「重置本周赦免卡」恢复本周 3 张并保留累计统计。
+构建：在基于 `73d65db` 的干净 worktree 上只应用本次改动，按 `dpc/build.sh` 同流程（aidl→aapt2→javac→d8→zipalign→apksigner）构建 1.92.113 / 2573；`apksigner` 校验为固定发行证书 `0c047b4a…`。制品已同步到根目录 `afs-guard.apk`、`dist/1.92.113/` 与 outputs/，SHA-256 `ca5437d569de66d24309f8e6ca709f82c6ab04bc7ccd12e205e99930841960bb`。已用 `adb install -r` 覆盖安装到 PLR110，`dumpsys package` 版本 2573/1.92.113，Device Owner 保持、GuardService 在跑；回拉手机 base.apk 的 SHA-256 与构建制品完全一致。手机当时正在使用其它应用，未强行拉起界面，赦免卡页新按钮与统计行尚未做真机视觉验收；本周卡数可在手机「卡管理 → 赦免卡 → 重置本周赦免卡」点按重置（安装未改已有卡数数据）。
 
 ## 2026-12-14 时间限额日界回到「每日重置时间」+ 定时专注（1.92.112）
 
@@ -46,7 +46,7 @@
 
 构建时主工作区还带着并行任务未提交的改动（`rest_cards` PNG→WebP、CheckinActivity 删除 `grantLoveCaptureTarget` 等），不能直接拿来出货。因此在 `5e2e81c` 的干净 worktree 上只应用本次改动，再用与 `dpc/build.sh` 相同的手工流程（aidl→aapt2→javac→d8→zipalign→apksigner）构建原生 1.92.112 / 2572；`apksigner` 校验为固定发行证书 `0c047b4a…`，dex 内确认含 `FocusSchedule` 与 `focus_schedule`，`assets/rest_cards` 仍是 HEAD 的 PNG。制品已同步到根目录 `afs-guard.apk` 和 `dist/1.92.112/`，SHA-256 `fcd64995a1e798eacd76bad9627085a032947c957640816fb6af978399f802a2`。
 
-此前 `9ee40cfc…` 版本已用 `adb install -r` 覆盖安装到 PLR110，`dumpsys package` 版本 2572/1.92.112，`dumpsys device_policy` 仍为设备所有者，GuardService/KeywordGuardService 在跑；回拉手机上的 base.apk 与构建制品 SHA-256 一致，APK 清单里 `.FocusScheduleReceiver` 已注册。本次绿色版（`b167b3b`，SHA-256 `fcd64995a1e798eacd76bad9627085a032947c957640816fb6af978399f802a2`）已构建并同步制品，但当前 adb 无在线设备（手机未连同一局域网/USB，无线调试端口不可达），**尚未安装到手机**；连上后需 `adb install -r` 并回拉 base.apk 校验 SHA-256。此前的安装也未强行拉起界面，因此**番茄钟页/禁忌卡页的新行和设置框、赦免卡绿色配色尚未做真机视觉验收**；定时到点的锁屏拉起、非 DO 的通知兜底也未在真机触发验证。
+此前 `9ee40cfc…` 版本已用 `adb install -r` 覆盖安装到 PLR110，`dumpsys package` 版本 2572/1.92.112，`dumpsys device_policy` 仍为设备所有者，GuardService/KeywordGuardService 在跑；回拉手机上的 base.apk 与构建制品 SHA-256 一致，APK 清单里 `.FocusScheduleReceiver` 已注册。本次绿色版（`b167b3b`，SHA-256 `fcd64995a1e798eacd76bad9627085a032947c957640816fb6af978399f802a2`）当时构建并同步制品后因 adb 离线未单独安装，后由 1.92.113 覆盖安装。此前的安装也未强行拉起界面，因此**番茄钟页/禁忌卡页的新行和设置框、赦免卡绿色配色尚未做真机视觉验收**；定时到点的锁屏拉起、非 DO 的通知兜底也未在真机触发验证。
 
 ## 2026-11-02 学习页休眠与底栏切换增量
 
