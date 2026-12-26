@@ -3351,7 +3351,6 @@ yyyy年M月d日 HH:mm	MMM d, yyyy HH:mm
 赦免卡已生效，全部受管应用覆盖 %s	Pardon card active for all managed apps for %s
 赦免卡未能保存	Could not save the pardon card
 赦免卡本周已用	Pardon card used this week
-赦免卡正在生效，不能重复使用	The pardon card is already active
 赦免卡跟随禁忌罚时，每周六 00:00 恢复一张。覆盖全部受管应用 %s。可在调整时段自定义时长。	The pardon card follows the taboo-penalty reset and returns every Saturday at 00:00, covering every managed app for %s. Its duration can be customized during the adjustment window.
 赦免卡跟随禁忌罚时，每周日 00:00 恢复 %d 张，每张 %s。覆盖全部受管应用，可在调整时段自定义时长。	Pardon cards follow taboo penalties: %d cards return every Sunday at 00:00, each for %s. Covers all managed apps; duration can be customized during the adjustment window.
 赦免卡跟随禁忌罚时，每周日 00:00 恢复一张。覆盖全部受管应用 %s。可在调整时段自定义时长。	Pardon cards follow taboo penalties and replenish one every Sunday at 00:00. Covers all managed apps for %s. Duration can be customized during the adjustment window.
@@ -3848,3 +3847,5 @@ yyyy年M月d日 HH:mm	MMM d, yyyy HH:mm
 赦免卡 · 本周剩余 %d 张	Pardon cards · %d left this week
 使用统计 · 周 %d 次 · 月 %d 次 · 年 %d 次 · 总计 %d 次	Usage · week %d · month %d · year %d · total %d
 每周日 00:00 恢复 %d 张 · 当前 %d 张可用 · 周 %d 次 · 月 %d 次 · 年 %d 次 · 总计 %d 次	Restored %d every Sunday at 00:00 · %d available now · week %d · month %d · year %d · total %d
+当前赦免仍在生效（剩余 %s），再使用一张 %s 的赦免卡会直接叠加，叠加后持续到 %s。冻结时段、时间限额、学习联动和罚时继续暂时失效；断网规则保持原设置；电脑端强制模式与手动屏蔽仍优先。	The current pardon is still active (%s left). Using another %s pardon card stacks directly and lasts until %s. Freeze windows, time quotas, study linkage and penalties stay temporarily waived; network blocking keeps its current settings; PC force mode and manual blocks still take precedence.
+赦免卡已叠加，全部受管应用覆盖至 %s	Pardon card stacked; all managed apps stay covered until %s

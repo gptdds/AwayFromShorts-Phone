@@ -195,13 +195,20 @@ public class CardManagementActivity extends ThemedActivity {
     private void useDayPardon(){
         if(!TemporaryPardon.dayAvailable(this)){toast(T.s("本周的赦免卡已用完，周日 00:00 后恢复"));return;}
         String duration=TemporaryPardon.dayDurationText(this);
+        long now=GuardClock.now(this).getTimeInMillis();
+        TemporaryPardon.Window active=TemporaryPardon.dayWindow(this);
+        boolean stacking=active!=null&&now<active.end;
+        String until=TemporaryPardon.dateTimeText(TemporaryPardon.dayEndAfterUse(this));
+        String message=stacking
+                ?T.f("当前赦免仍在生效（剩余 %s），再使用一张 %s 的赦免卡会直接叠加，叠加后持续到 %s。冻结时段、时间限额、学习联动和罚时继续暂时失效；断网规则保持原设置；电脑端强制模式与手动屏蔽仍优先。",FocusPlan.human(active.end-now),duration,until)
+                :T.f("将从现在起放行全部受管应用，持续 %s：冻结时段、时间限额、学习联动和罚时都暂时失效。断网规则保持原设置；电脑端强制模式与手动屏蔽仍优先。",duration);
         ThemeStore.dialog(this).setTitle(T.s("使用赦免卡？"))
-                .setMessage(T.f("将从现在起放行全部受管应用，持续 %s：冻结时段、时间限额、学习联动和罚时都暂时失效。断网规则保持原设置；电脑端强制模式与手动屏蔽仍优先。",duration))
+                .setMessage(message)
                 .setNegativeButton(T.s("取消"),null)
                 .setPositiveButton(T.s("确认使用"),(d,w)->{
                     TemporaryPardon.useDay(this);
                     Guard.applyAsync(this);
-                    toast(T.f("赦免卡已生效，全部受管应用覆盖 %s",duration));
+                    toast(stacking?T.f("赦免卡已叠加，全部受管应用覆盖至 %s",until):T.f("赦免卡已生效，全部受管应用覆盖 %s",duration));
                     render();
                 }).show();
     }

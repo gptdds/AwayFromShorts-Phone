@@ -1,5 +1,17 @@
 # 手机动效当前交接
 
+## 2026-12-26 赦免卡支持叠加（1.92.115）
+
+用户反馈「赦免卡无法叠加」：上一版在 `useDay()` 里只要已有生效中的日赦免窗口就抛「赦免卡正在生效，不能重复使用」。
+
+17）叠加逻辑：`TemporaryPardon.stackedEnd(activeEnd, now, duration)`；生效中再使用一张赦免卡时，新时长从原 `end` 之后续接（不是从 now 起算），没生效或已过期时仍从 now 起算；`K_DAY_START` 保留首次开始时间，`K_DAY_END` 写成叠加后的结束时间。`dayEndAfterUse(Context)` 只算结束点供确认框展示。赦免卡页确认框在叠加时显示「当前赦免仍在生效（剩余 …），再使用一张 … 的赦免卡会直接叠加，叠加后持续到 …」，成功提示改为「赦免卡已叠加，全部受管应用覆盖至 …」；本周可用张数、使用统计和电脑端同步都沿用同一份 `day_start_at/day_end_at`。
+
+电脑端校验同步放宽：`core.ps1` 新增 `AFS_PHONE_PARDON_MAX_MS = 74h`（三张 24 小时卡叠满再留时钟误差余量），`quota-lan.ps1` 的 `Read-LanPardonReport` 使用同一上限；仓库 `src/` 与实际运行目录 `C:\Users\nj\AppData\Local\AwayFromShorts\src` 都已更新。另外前一问题时已把手机 `afs_lan_quota` 里的旧电脑地址 `192.168.2.113` 改为当前 `192.168.3.6`，恢复手机→电脑的赦免状态上报（当时手机日志由连接旧 IP 超时恢复为实时同步）。
+
+验证：全套离线回归通过；`TemporaryPardon` 75 项、Translation 7715 项，翻译表 3180/3180（100%）。
+
+构建与安装：基于 `3f3b2d8` 的干净 worktree 只应用本次改动，按 `dpc/build.sh` 同流程构建 1.92.115 / 2575；制品同步到根目录 `afs-guard.apk`、`dist/1.92.115/` 与 outputs/，SHA-256 `eb98c8592920c4840c16b393afdb155eb9735bc54a662259f8d9c4e5f02217b7`。已用 `adb install -r` 安装到 PLR110（无线调试地址 192.168.3.3:43435），`dumpsys package` 为 2575/1.92.115，Device Owner 保持、GuardService 在跑；回拉手机 base.apk 与制品 SHA-256 一致。
+
 ## 2026-12-25 赦免卡周/月/年/总计统计（1.92.114）
 
 用户要求：赦免卡按周、月、年、总计统计显示；删除重置赦免卡功能。

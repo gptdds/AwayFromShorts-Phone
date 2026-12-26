@@ -205,13 +205,10 @@ public final class TemporaryPardon {
             throw new IllegalStateException(T.s("本周的赦免卡已用完，周日 00:00 后恢复"));
         }
         Window active = dayWindow(c);
-        if (active != null && now < active.end) {
-            throw new IllegalStateException(T.s("赦免卡正在生效，不能重复使用"));
-        }
         long duration=dayDuration(c);
-        long end = now > Long.MAX_VALUE - duration
-                ? Long.MAX_VALUE : now + duration;
-        if (!p.edit().putLong(K_DAY_START, now).putLong(K_DAY_END, end)
+        long start = active != null && now < active.end ? active.start : now;
+        long end = stackedEnd(active == null ? 0L : active.end, now, duration);
+        if (!p.edit().putLong(K_DAY_START, start).putLong(K_DAY_END, end)
                 .putInt(K_DAY_USED_COUNT, used + 1)
                 .putInt(K_DAY_USED_TOTAL, incrementTotal(total))
                 .putString(K_DAY_MONTH_KEY, month)
@@ -222,6 +219,20 @@ public final class TemporaryPardon {
                 .putString(K_WEEK, weekKey(c, now)).commit()) {
             throw new IllegalStateException(T.s("赦免卡未能保存"));
         }
+    }
+
+    /** 叠加后的结束时刻：生效中从原结束点续接，否则从现在起算。 */
+    static long stackedEnd(long activeEnd, long now, long duration) {
+        long base = activeEnd > now ? activeEnd : now;
+        return base > Long.MAX_VALUE - duration ? Long.MAX_VALUE : base + duration;
+    }
+
+    /** 现在再使用一张日赦免卡后的结束时刻（不落盘，用于确认框）。 */
+    public static long dayEndAfterUse(Context c) {
+        if (c == null) return 0L;
+        long now = GuardClock.now(c).getTimeInMillis();
+        Window active = dayWindow(c);
+        return stackedEnd(active == null ? 0L : active.end, now, dayDuration(c));
     }
 
     /** Current day-card duration; defaults to 4 hours. One-time upgrade forces 4h. */

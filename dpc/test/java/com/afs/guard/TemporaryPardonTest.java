@@ -152,6 +152,14 @@ public final class TemporaryPardonTest {
                 "different-period usage resets to zero");
         check(TemporaryPardon.periodCount(true, -3) == 0,
                 "negative period usage clamps to zero");
+        check(TemporaryPardon.stackedEnd(2000L, 1000L, 500L) == 2500L,
+                "stacking extends from the active end, not from now");
+        check(TemporaryPardon.stackedEnd(500L, 1000L, 500L) == 1500L,
+                "expired window starts a fresh period from now");
+        check(TemporaryPardon.stackedEnd(0L, 1000L, 500L) == 1500L,
+                "missing window starts from now");
+        check(TemporaryPardon.stackedEnd(Long.MAX_VALUE - 10L, 1000L, 500L) == Long.MAX_VALUE,
+                "stacked end clamps at Long.MAX_VALUE");
         check(TemporaryPardon.MAX_DAY_DURATION_MS == 24L * 60 * 60 * 1000,
                 "day card can be stretched to one day");
         check(TemporaryPardon.MIN_DAY_DURATION_MS == 60_000L,
