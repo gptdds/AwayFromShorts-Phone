@@ -21,7 +21,7 @@ public class CardManagementActivity extends ThemedActivity {
     private String entranceCategory;
     private Bundle categoryScroll=new Bundle();private boolean resumedOnce;
     private boolean resumed;
-    private TextView linkageState,linkageElapsed,rewardRemaining,dayPardonState,dayPardonStats,dayPardonUse,dayPardonDuration;private PardonChartView dayPardonChart;
+    private TextView linkageState,linkageElapsed,rewardRemaining,dayPardonState,dayPardonUse,dayPardonDuration;private PardonChartView dayPardonChart;
     private final Handler linkageHandler=new Handler(Looper.getMainLooper());
     private final Runnable linkageTick=new Runnable(){
         public void run(){
@@ -56,7 +56,7 @@ public class CardManagementActivity extends ThemedActivity {
     private void render(){
         stopLinkageRefresh();
         linkageState=null;linkageElapsed=null;rewardRemaining=null;
-        dayPardonState=null;dayPardonStats=null;dayPardonChart=null;dayPardonUse=null;dayPardonDuration=null;
+        dayPardonState=null;dayPardonChart=null;dayPardonUse=null;dayPardonDuration=null;
         if(renderedCategory!=null)categoryScroll.putBundle(renderedCategory,PageScrollState.capture(this));
         try{if("love".equals(category))love();else if("pardon".equals(category))pardon();else if("summary".equals(category))summary();else if("checkin".equals(category))checkinSettings();else home();}
         catch(RuntimeException e){base(T.s("卡管理"));hint(body,e.getMessage());}
@@ -170,10 +170,10 @@ public class CardManagementActivity extends ThemedActivity {
         hint(box,T.f("赦免卡跟随禁忌罚时，每周日 00:00 恢复 %d 张，每张 %s。覆盖全部受管应用，可在调整时段自定义时长。",TemporaryPardon.MAX_DAY_CARDS,duration));
         hint(box,T.f("赦免时长只在调整时段 %s 内可改；修改只影响下次使用。",TimeWindow.label(this)));
         dayPardonState=dynamicHint(box,"day_pardon_state");
-        dayPardonStats=dynamicHint(box,"day_pardon_stats");
+        hint(box,T.s("使用统计"));
         dayPardonChart=new PardonChartView(this);
         dayPardonChart.setTag("pardon_chart");
-        LinearLayout.LayoutParams chartLp=new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,ui.dp(170));
+        LinearLayout.LayoutParams chartLp=new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,ui.dp(196));
         chartLp.setMargins(0,ui.dp(2),0,ui.dp(10));
         box.addView(dayPardonChart,chartLp);
         dayPardonDuration=button(box,T.f("赦免时长 · %s",duration),false,()->editDayPardonDuration());
@@ -196,7 +196,6 @@ public class CardManagementActivity extends ThemedActivity {
             int yearUsed=TemporaryPardon.dayUsedYear(this);
             int totalUsed=TemporaryPardon.dayUsedTotal(this);
             setTextIfChanged(dayPardonState,text);
-            setTextIfChanged(dayPardonStats,T.f("使用统计 · 周 %d 次 · 月 %d 次 · 年 %d 次 · 总计 %d 次",weekUsed,monthUsed,yearUsed,totalUsed));
             if(dayPardonChart!=null)dayPardonChart.setCounts(weekUsed,monthUsed,yearUsed,totalUsed);
             setAlphaIfChanged(dayPardonUse,count>0?1f:.45f);
             setTextIfChanged(dayPardonDuration,T.f("赦免时长 · %s",TemporaryPardon.dayDurationText(this)));

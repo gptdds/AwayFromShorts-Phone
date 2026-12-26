@@ -3852,3 +3852,4 @@ yyyy年M月d日 HH:mm	MMM d, yyyy HH:mm
 赦免卡使用统计图表：周 %d 次，月 %d 次，年 %d 次，总计 %d 次	Pardon card usage chart: week %d, month %d, year %d, total %d
 月	Month
 年	Year
+%d 次	%d times
