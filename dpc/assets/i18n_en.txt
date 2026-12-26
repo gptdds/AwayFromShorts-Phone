@@ -3849,3 +3849,6 @@ yyyy年M月d日 HH:mm	MMM d, yyyy HH:mm
 每周日 00:00 恢复 %d 张 · 当前 %d 张可用 · 周 %d 次 · 月 %d 次 · 年 %d 次 · 总计 %d 次	Restored %d every Sunday at 00:00 · %d available now · week %d · month %d · year %d · total %d
 当前赦免仍在生效（剩余 %s），再使用一张 %s 的赦免卡会直接叠加，叠加后持续到 %s。冻结时段、时间限额、学习联动和罚时继续暂时失效；断网规则保持原设置；电脑端强制模式与手动屏蔽仍优先。	The current pardon is still active (%s left). Using another %s pardon card stacks directly and lasts until %s. Freeze windows, time quotas, study linkage and penalties stay temporarily waived; network blocking keeps its current settings; PC force mode and manual blocks still take precedence.
 赦免卡已叠加，全部受管应用覆盖至 %s	Pardon card stacked; all managed apps stay covered until %s
+赦免卡使用统计图表：周 %d 次，月 %d 次，年 %d 次，总计 %d 次	Pardon card usage chart: week %d, month %d, year %d, total %d
+月	Month
+年	Year
