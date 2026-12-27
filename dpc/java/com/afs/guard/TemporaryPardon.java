@@ -227,6 +227,13 @@ public final class TemporaryPardon {
         return base > Long.MAX_VALUE - duration ? Long.MAX_VALUE : base + duration;
     }
 
+    /** 日赦免卡是否正在生效（全局豁免：恢复屏幕颜色等）。 */
+    public static boolean dayPardonActive(Context c) {
+        if (c == null) return false;
+        long now = GuardClock.now(c).getTimeInMillis();
+        return active(dayWindow(c), now);
+    }
+
     /** 现在再使用一张日赦免卡后的结束时刻（不落盘，用于确认框）。 */
     public static long dayEndAfterUse(Context c) {
         if (c == null) return 0L;

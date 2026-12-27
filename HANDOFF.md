@@ -1,5 +1,15 @@
 # 手机动效当前交接
 
+## 2026-12-27 赦免卡恢复屏幕颜色（1.92.118）
+
+用户要求：「赦免模式要恢复屏幕颜色」。
+
+20）修复：整机灰度由「学习联动灰度」和「每日亮屏上限灰度」驱动，赦免卡此前只放行冻结/额度，不参与灰度判定。新增 `TemporaryPardon.dayPardonActive(Context)` 判断日赦免窗口是否生效；`GrayPolicy.resolve(..., pardonActive)` 在赦免生效时强制返回 `false`，优先级高于亮屏上限和学习灰度；`GrayMode.apply()` 每次判定都会传入该状态。使用赦免卡时 `CardManagementActivity.useDayPardon()` 在 `useDay` 后立刻调用 `GrayMode.apply(this,false)` 立即恢复系统颜色；赦免结束/过期后 `Guard.apply` 的常规节拍会按原规则重新判定灰度。`GrayPolicyTest` 扩至 11 项（覆盖赦免覆盖两种灰度原因、未赦免保持原规则）。
+
+验证：全套离线回归通过；Translation 7723 项，翻译表 3183/3183（100%）。
+
+构建与安装：基于 `9b5fdd9` 的干净 worktree 只应用本次改动，按 `dpc/build.sh` 同流程构建 1.92.118 / 2578；制品同步到根目录 `afs-guard.apk`、`dist/1.92.118/` 与 outputs/，SHA-256 `b5f3dc6d4d074a75a23426f3de88085818b2de266d9b2e29972e245bd2d8204b`。已用 `adb install -r` 安装到 PLR110，`dumpsys package` 为 2578/1.92.118，Device Owner 保持、GuardService 在跑；回拉手机 base.apk 与制品 SHA-256 一致。手机当前系统灰度开关为 0，实际用卡恢复颜色的操作未在真机触发验证。
+
 ## 2026-12-26 赦免卡统计分别显示（1.92.117）
 
 用户要求：「分别显示」。

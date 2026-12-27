@@ -216,6 +216,7 @@ public class CardManagementActivity extends ThemedActivity {
                 .setNegativeButton(T.s("取消"),null)
                 .setPositiveButton(T.s("确认使用"),(d,w)->{
                     TemporaryPardon.useDay(this);
+                    GrayMode.apply(this,false);
                     Guard.applyAsync(this);
                     toast(stacking?T.f("赦免卡已叠加，全部受管应用覆盖至 %s",until):T.f("赦免卡已生效，全部受管应用覆盖 %s",duration));
                     render();

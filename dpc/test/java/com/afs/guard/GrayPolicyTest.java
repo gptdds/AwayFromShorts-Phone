@@ -11,6 +11,9 @@ public final class GrayPolicyTest {
         check(!GrayPolicy.resolve(false,false,false),"no cause means color");
         check(!GrayPolicy.resolve(true,0>=240*60000L,true),"a zeroed next-day total is colorful");
         check(GrayPolicy.resolve(true,240*60000L>=240*60000L,false),"exact limit enables grayscale");
+        check(!GrayPolicy.resolve(true,true,true,true),"active pardon restores color even with both causes");
+        check(!GrayPolicy.resolve(false,false,true,true),"active pardon overrides learning grayscale");
+        check(GrayPolicy.resolve(true,true,false,false),"inactive pardon keeps the original limit rule");
         System.out.println("Gray policy: "+count+" checks passed");
     }
 }

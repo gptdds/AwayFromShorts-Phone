@@ -48,7 +48,9 @@ public final class GrayMode {
      */
     public static synchronized void apply(Context c, boolean gray) {
         if (!MasterSwitch.enabled(c)) gray = false;
-        gray = GrayPolicy.resolve(ScreenOnLimit.enabled(c),ScreenOnLimit.exceeded(c),gray);
+        boolean pardonActive = false;
+        try { pardonActive = TemporaryPardon.dayPardonActive(c); } catch (RuntimeException ignored) { }
+        gray = GrayPolicy.resolve(ScreenOnLimit.enabled(c),ScreenOnLimit.exceeded(c),gray,pardonActive);
         Boolean want = Boolean.valueOf(gray);
         String enabled = Settings.Secure.getString(c.getContentResolver(), KEY_ENABLED);
         String mode = Settings.Secure.getString(c.getContentResolver(), KEY_MODE);
