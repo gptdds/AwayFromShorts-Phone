@@ -8,7 +8,7 @@
 
 验证：全套离线回归通过；Translation 7723 项，翻译表 3182/3182（100%）。
 
-构建与安装：基于 `29ad32a` 的干净 worktree 只应用本次改动，按 `dpc/build.sh` 同流程构建 1.92.119 / 2579；制品同步到根目录 `afs-guard.apk`、`dist/1.92.119/` 与 outputs/，SHA-256 `fd99f12c3866d3ae46d405e1e4b45000bc10947f010762a0149abf0c9ca72d77`。已用 `adb install -r` 安装到 PLR110（192.168.2.152:45267），`dumpsys package` 为 2579/1.92.119，Device Owner 保持、GuardService 在跑；回拉手机 base.apk 与制品 SHA-256 一致。
+构建与安装：基于 `29ad32a` 的干净 worktree 只应用本次改动，按 `dpc/build.sh` 同流程构建 1.92.119 / 2579；制品同步到根目录 `afs-guard.apk`、`dist/1.92.119/` 与 outputs/，SHA-256 `fd99f12c3866d3ae46d405e1e4b45000bc10947f010762a0149abf0c9ca72d77`。已用 `adb install -r` 安装到 PLR110（192.168.2.152:45267），`dumpsys package` 为 2579/1.92.119，Device Owner 保持、GuardService 在跑；回拉手机 base.apk 与制品 SHA-256 一致。随后用临时调试包触发关闭总开关并验证：`afs_master_switch` enabled=false、无 `auto_on_due`、GuardService 停止、调整时段清零；再恢复正式版 1.92.119，总开关保持关闭且不再有自动开启闹钟。
 
 ## 2026-12-27 赦免卡恢复屏幕颜色（1.92.118）
 
