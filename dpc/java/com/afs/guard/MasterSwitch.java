@@ -31,11 +31,6 @@ public final class MasterSwitch {
     private static final String K_AUTO_OFF_DUE_LEGACY = "auto_off_due";
     private static final String K_AUTO_ON_RESET = "auto_on_reset_1_92_54";
     private static final int AUTO_ON_REQUEST = 1201;
-    static final long AUTO_ON_MS = 15L * 60L * 1000L;
-    static final int AUTO_ON_CANCEL = 0;
-    static final int AUTO_ON_NONE = 1;
-    static final int AUTO_ON_WAIT = 2;
-    static final int AUTO_ON_FIRE = 3;
 
     private MasterSwitch() {
     }
@@ -97,7 +92,7 @@ public final class MasterSwitch {
         } else {
             if (turningOff) {
                 TimeWindow.clearForMasterOff(c);
-                scheduleAutoOn(c);
+                cancelAutoOn(c);
             }
             // 先排队解冻并撤销限制；停服务不会终止 Guard 的策略线程。
             Guard.applyAsync(c);
@@ -114,12 +109,12 @@ public final class MasterSwitch {
      * <p>This deliberately bypasses the adjustment-window check. The caller is
      * protected by {@code android.permission.DUMP} and must present the
      * explicit confirmation token, so this is not a UI-accessible bypass.
-     * Like the normal close path, it schedules the 15-minute auto-on window.</p>
+     * Like the normal close path, the switch stays off until manually turned on.</p>
      */
     static boolean forceDisabled(Context c) {
         if (c == null) return false;
         if (!enabled(c)) {
-            if (autoOnAt(c) <= 0L) scheduleAutoOn(c);
+            cancelAutoOn(c);
             return false;
         }
         if (!prefs(c).edit().putBoolean(K_ENABLED, false).commit()) {
@@ -130,33 +125,20 @@ public final class MasterSwitch {
         NetBlockService.reconcile(c);
         Guard.cancelSchedules(c);
         c.stopService(new Intent(c, GuardService.class));
-        scheduleAutoOn(c);
+        cancelAutoOn(c);
         return true;
-    }
-
-    /** 关闭总开关后开始 15 分钟倒计时；到点自动开启。 */
-    static void scheduleAutoOn(Context c) {
-        if (c == null) return;
-        long due = autoOnDue(GuardClock.now(c).getTimeInMillis());
-        if (!prefs(c).edit().putLong(K_AUTO_ON_DUE, due).commit()) {
-            Log.w(Guard.TAG, "auto-on due not saved");
-            return;
-        }
-        armAutoOn(c, due);
-    }
-
-    static long autoOnDue(long offAt) {
-        return offAt + AUTO_ON_MS;
     }
 
     static long autoOnAt(Context c) {
         return c == null ? 0L : prefs(c).getLong(K_AUTO_ON_DUE, 0L);
     }
 
-    /** 清掉自动开启倒计时（重新开启时调用）。 */
+    /** 清掉旧版本遗留的自动开启倒计时；现在关闭后只由用户手动开启。 */
     static void cancelAutoOn(Context c) {
         if (c == null) return;
-        prefs(c).edit().remove(K_AUTO_ON_DUE).apply();
+        if (prefs(c).contains(K_AUTO_ON_DUE)) {
+            prefs(c).edit().remove(K_AUTO_ON_DUE).apply();
+        }
         try {
             AlarmManager am = (AlarmManager) c.getSystemService(Context.ALARM_SERVICE);
             if (am == null) return;
@@ -179,66 +161,11 @@ public final class MasterSwitch {
         }
     }
 
-    static int autoOnAction(boolean enabled, long due, long now) {
-        if (enabled) return AUTO_ON_CANCEL;
-        if (due <= 0L) return AUTO_ON_NONE;
-        if (now >= due) return AUTO_ON_FIRE;
-        return AUTO_ON_WAIT;
-    }
-
-    /** 开机或进程重建后按当前状态恢复倒计时。 */
+    /** 开机或进程重建后清掉旧版遗留的自动开启倒计时。 */
     static void rescheduleAutoOn(Context c) {
         if (c == null) return;
         applyAutoOnReset(c);
-        long due = autoOnAt(c);
-        long now = GuardClock.now(c).getTimeInMillis();
-        switch (autoOnAction(enabled(c), due, now)) {
-            case AUTO_ON_CANCEL:
-                cancelAutoOn(c);
-                break;
-            case AUTO_ON_FIRE:
-                fireAutoOn(c);
-                break;
-            case AUTO_ON_WAIT:
-                armAutoOn(c, due);
-                break;
-            default:
-                break;
-        }
-    }
-
-    /** 到点自动开启总开关。 */
-    static boolean fireAutoOn(Context c) {
-        if (c == null) return false;
-        long due = autoOnAt(c);
-        if (due <= 0L) return false;
-        long now = GuardClock.now(c).getTimeInMillis();
-        if (now + 5000L < due) {
-            armAutoOn(c, due);
-            return false;
-        }
-        prefs(c).edit().remove(K_AUTO_ON_DUE).apply();
-        if (enabled(c)) return false;
-        boolean changed = setEnabled(c, true);
-        if (changed) Log.i(Guard.TAG, "master switch auto-on");
-        return changed;
-    }
-
-    private static void armAutoOn(Context c, long due) {
-        try {
-            AlarmManager am = (AlarmManager) c.getSystemService(Context.ALARM_SERVICE);
-            if (am == null) return;
-            PendingIntent pending = PendingIntent.getBroadcast(
-                    c, AUTO_ON_REQUEST, new Intent(c, MasterAutoOnReceiver.class),
-                    PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
-            try {
-                am.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, due, pending);
-            } catch (Throwable first) {
-                am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, due, pending);
-            }
-        } catch (Throwable error) {
-            Log.w(Guard.TAG, "auto-on alarm failed: " + error.getClass().getSimpleName());
-        }
+        cancelAutoOn(c);
     }
 
     /**

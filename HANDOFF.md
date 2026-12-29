@@ -1,5 +1,15 @@
 # 手机动效当前交接
 
+## 2026-12-29 关闭总开关不再自动开启（1.92.119）
+
+用户反馈：「关闭自律总开关之后怎么又自动开启了」。原因是旧版关闭总开关时会写 `auto_on_due = now + 15 分钟` 并设 `MasterAutoOnReceiver` 闹钟，到点自动重新开启。
+
+21）修复：删除 15 分钟自动开启逻辑（`scheduleAutoOn`、`autoOnDue`、`autoOnAction`、`fireAutoOn`、`armAutoOn`）。`MasterSwitch.setEnabled(false)` 与 `forceDisabled()` 改为调用 `cancelAutoOn()` 清理旧闹钟；`rescheduleAutoOn()` 在进程启动时只清理遗留 due/闹钟，不再触发开启；`MasterAutoOnReceiver` 只做清理兼容。设置页关闭确认框与提示改为「关闭后会一直保持关闭，直到手动重新开启」，`masterSummary()` 不再显示自动开启时间；i18n 对应英文更新。`MasterSwitchTest` 更新为 10 项。
+
+验证：全套离线回归通过；Translation 7723 项，翻译表 3182/3182（100%）。
+
+构建与安装：基于 `29ad32a` 的干净 worktree 只应用本次改动，按 `dpc/build.sh` 同流程构建 1.92.119 / 2579；制品同步到根目录 `afs-guard.apk`、`dist/1.92.119/` 与 outputs/，SHA-256 `fd99f12c3866d3ae46d405e1e4b45000bc10947f010762a0149abf0c9ca72d77`。已用 `adb install -r` 安装到 PLR110（192.168.2.152:45267），`dumpsys package` 为 2579/1.92.119，Device Owner 保持、GuardService 在跑；回拉手机 base.apk 与制品 SHA-256 一致。
+
 ## 2026-12-27 赦免卡恢复屏幕颜色（1.92.118）
 
 用户要求：「赦免模式要恢复屏幕颜色」。
