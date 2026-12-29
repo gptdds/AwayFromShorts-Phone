@@ -209,7 +209,7 @@ public final class SettingsActivity extends ThemedActivity {
         }
         ThemeStore.dialog(this)
                 .setTitle(T.s("关闭总开关"))
-                .setMessage(T.s("关闭后会立即解除应用冻结、使用限额、学习联动、断网、页面拦截、锁机和亮屏灰度；调整时段会清零。全部规则与名单都会保留，关闭后会一直保持关闭，直到你手动重新开启。"))
+                .setMessage(T.s("关闭后会立即解除应用冻结、使用限额、学习联动、断网、页面拦截、锁机和亮屏灰度。调整时段、全部规则与名单都会保留，关闭后会一直保持关闭，直到你手动重新开启。"))
                 .setNegativeButton(T.s("取消"), null)
                 .setPositiveButton(T.s("关闭"), (dialog, which) -> {
                     if (!MasterSwitch.setEnabled(this, false)) {
@@ -217,7 +217,7 @@ public final class SettingsActivity extends ThemedActivity {
                                 TimeWindow.label(this)));
                         return;
                     }
-                    toast(T.s("总开关已关闭，调整时段已清零；规则和名单已保留，关闭后会保持关闭，直到手动开启"));
+                    toast(T.s("总开关已关闭；调整时段、规则和名单已保留，关闭后会保持关闭，直到手动开启"));
                     render();
                 })
                 .show();
@@ -227,7 +227,7 @@ public final class SettingsActivity extends ThemedActivity {
         if (MasterSwitch.enabled(this)) {
             return T.s("已开启 · 仅调整时段可修改");
         }
-        return T.s("已关闭 · 调整时段已清零（可预设）");
+        return T.s("已关闭 · 调整时段已保留");
     }
 
 

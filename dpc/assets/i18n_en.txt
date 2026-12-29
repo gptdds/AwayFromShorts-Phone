@@ -946,7 +946,7 @@ yyyy年M月d日 HH:mm	MMM d, yyyy HH:mm
 关闭	Close
 关闭使用限额的学习联动要等调整时段 %s	Turning off usage-quota study linkage requires the adjustment window %s
 关闭后会立即解除应用冻结、使用限额、学习联动、断网、页面拦截、锁机和亮屏灰度。全部规则与名单都会保留，之后随时可以重新开启。	Turning it off immediately releases app freezes, usage limits, study linkage, network blocking, page blocking, lock sessions and screen-on grayscale. All rules and lists remain saved, and it can be turned back on at any time.
-关闭后会立即解除应用冻结、使用限额、学习联动、断网、页面拦截、锁机和亮屏灰度；调整时段会清零。全部规则与名单都会保留，关闭后会一直保持关闭，直到你手动重新开启。	Turning it off lifts app freezes, usage limits, study linkage, network and page blocking, lock and grayscale immediately; the adjustment window is cleared. All rules and lists are kept, and the switch stays off until you turn it on manually.
+关闭后会立即解除应用冻结、使用限额、学习联动、断网、页面拦截、锁机和亮屏灰度。调整时段、全部规则与名单都会保留，关闭后会一直保持关闭，直到你手动重新开启。	Turning it off lifts app freezes, usage limits, study linkage, network and page blocking, lock and grayscale immediately. The adjustment window and all rules and lists are kept, and the switch stays off until you turn it on manually.
 关闭后会立即解除应用冻结、使用限额、学习联动、断网、页面拦截、锁机和亮屏灰度；调整时段会清零。全部规则与名单都会保留，之后随时可以重新开启。	Turning it off immediately releases app freezes, usage limits, study linkage, network blocking, page blocking, lock sessions and screen-on grayscale, and clears the adjustment window. All rules and lists remain saved, and it can be turned back on at any time.
 关闭后隐藏对应入口；学习记录、统计和冻结联动都会保留。	Disabling hides the entry. Study records, statistics and freeze bindings are retained
 关闭后隐藏对应入口；学习记录、统计和冻结联动都会保留。「冻结面板」可单独停用，打卡与所有卡片功能不受影响。	Disabling hides the entry. Study records, statistics and freeze bindings are retained. Freeze Board can be disabled independently without affecting check-in or any card tools.
@@ -1931,7 +1931,7 @@ yyyy年M月d日 HH:mm	MMM d, yyyy HH:mm
 总开关已关闭 · 已解除冻结和临时限制	Master switch disabled; freezes and temporary restrictions released
 总开关已关闭，规则和名单已保留	Master switch disabled; rules and lists remain saved
 总开关已关闭，调整时段已清零；规则和名单已保留	Master switch disabled and adjustment window cleared; rules and lists remain saved
-总开关已关闭，调整时段已清零；规则和名单已保留，关闭后会保持关闭，直到手动开启	Master switch off, adjustment window cleared; rules and lists kept, and it stays off until turned on manually
+总开关已关闭；调整时段、规则和名单已保留，关闭后会保持关闭，直到手动开启	Master switch off; the adjustment window, rules and lists are kept, and it stays off until turned on manually
 总开关已开启，原有规则已恢复执行	Master switch enabled; existing rules are active again
 总开关未能开启	Could not turn on the master switch
 总开关状态未能保存	Could not save the master switch state
@@ -3853,3 +3853,4 @@ yyyy年M月d日 HH:mm	MMM d, yyyy HH:mm
 月	Month
 年	Year
 %d 次	%d times
+已关闭 · 调整时段已保留	Off · adjustment window kept

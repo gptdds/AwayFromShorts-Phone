@@ -96,16 +96,6 @@ public final class TimeWindow {
         NetBlockService.reconcile(c);
     }
 
-    /** 关闭总开关时真正清空，避免旧时段下次开启后悄悄复活。 */
-    static void clearForMasterOff(Context c) {
-        if (c == null) return;
-        if (!sp(c).edit().putInt(K_START, 0).putInt(K_END, 0)
-                .putBoolean(K_CLEARED, true).commit()) {
-            throw new IllegalStateException(T.s("调整时段未能保存"));
-        }
-        NetBlockService.reconcile(c);
-    }
-
     /** 清零后重新开启总开关，用默认时段重新建立可编辑窗口；用户已预设则保留。 */
     static void restoreDefaultForMasterOn(Context c) {
         if (c == null) return;
@@ -124,15 +114,10 @@ public final class TimeWindow {
         return clock(start(c)) + "–" + clock(end(c));
     }
 
-    /** 设置页文案：关闭时仍显示清零状态，并附带已预设的时段。 */
+    /** 设置页文案：关闭总开关时也保留并显示原调整时段，不再归零成 00:00–00:00。 */
     public static String summary(Context c) {
         if (c == null || MasterSwitch.enabled(c)) return label(c);
-        String zero = clock(0) + "–" + clock(0);
-        if (cleared(c)) return zero;
-        int start = presetStart(c);
-        int end = presetEnd(c);
-        if (start == 0 && end == 0) return zero;
-        return zero + T.f(" · 预设 %s–%s", clock(start), clock(end));
+        return clock(presetStart(c)) + "–" + clock(presetEnd(c));
     }
 
     private static int presetStart(Context c) {

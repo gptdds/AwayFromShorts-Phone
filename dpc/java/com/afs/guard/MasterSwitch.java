@@ -91,7 +91,6 @@ public final class MasterSwitch {
             NetBlockService.reconcile(c);
         } else {
             if (turningOff) {
-                TimeWindow.clearForMasterOff(c);
                 cancelAutoOn(c);
             }
             // 先排队解冻并撤销限制；停服务不会终止 Guard 的策略线程。
@@ -120,7 +119,6 @@ public final class MasterSwitch {
         if (!prefs(c).edit().putBoolean(K_ENABLED, false).commit()) {
             throw new IllegalStateException(T.s("总开关状态未能保存"));
         }
-        TimeWindow.clearForMasterOff(c);
         Guard.applyAsync(c);
         NetBlockService.reconcile(c);
         Guard.cancelSchedules(c);

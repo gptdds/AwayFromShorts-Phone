@@ -1,5 +1,15 @@
 # 手机动效当前交接
 
+## 2026-12-29 关闭总开关保留调整时段（1.92.120）
+
+用户反馈：「关闭自律总开关之后调整时段归零了」。旧版关闭总开关时调用 `TimeWindow.clearForMasterOff()` 把 `start/end` 写成 0/0 并置 `cleared=true`，重新开启后又被恢复成默认时段，原设置丢失。
+
+22）修复：`MasterSwitch.setEnabled(false)` 与 `forceDisabled()` 不再调用 `TimeWindow.clearForMasterOff()`；删除该方法。关闭总开关时 `TimeWindow.summary()` 直接显示已保存的调整时段（预设 start–end），不再显示 `00:00–00:00`；设置页确认框/提示与总开关摘要改为「调整时段与规则保留」；`restoreDefaultForMasterOn()` 仅用于兼容旧版已清零的状态。以后关闭/开启总开关都不再改动调整时段。
+
+验证：全套离线回归通过；MasterSwitch 10 项、TimeWindow 47 项、Translation 7725 项；翻译表 3181/3181（100%）。
+
+构建与安装：基于 `b7d0bcf` 的干净 worktree 只应用本次改动，按 `dpc/build.sh` 同流程构建 1.92.120 / 2580；制品同步到根目录 `afs-guard.apk`、`dist/1.92.120/` 与 outputs/，SHA-256 `1b2cbfc062574a97b5058b71905b46df4a7a33e60d3f902f0d8a7d7d0917f1c7`。已用 `adb install -r` 安装到 PLR110（192.168.2.152:45267），`dumpsys package` 为 2580/1.92.120，Device Owner 保持；手机总开关仍为关闭状态、GuardService 未运行，回拉手机 base.apk 与制品 SHA-256 一致。旧版遗留的 `cleared=true` 状态在设置页按默认时段 00:00–01:00 显示，重新开启时会落为已保存时段。
+
 ## 2026-12-29 关闭总开关不再自动开启（1.92.119）
 
 用户反馈：「关闭自律总开关之后怎么又自动开启了」。原因是旧版关闭总开关时会写 `auto_on_due = now + 15 分钟` 并设 `MasterAutoOnReceiver` 闹钟，到点自动重新开启。
